@@ -1,0 +1,13 @@
+# Qodana (JetBrains static analysis) for the TELLS Python pipeline.
+# Runs in CI (.github/workflows/qodana.yml) and locally from the IDE (Tools > Qodana).
+version: "1.0"
+linter: jetbrains/qodana-python-community:2026.3
+profile:
+  name: qodana.recommended
+exclude:
+  - name: All
+    paths:
+      - web
+      - data
+      - docs
+      - pipeline/.venv

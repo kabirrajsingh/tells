@@ -1,0 +1,28 @@
+{
+  "map": "corrode",
+  "source": "valorant-api.com",
+  "sites": {
+    "East": "A",
+    "West": "B"
+  },
+  "zones": {
+    "8": "A Site",
+    "12": "B Site",
+    "0": "B Lobby",
+    "1": "A Crane",
+    "2": "B Arch (inner)",
+    "3": "A Lobby (inner)",
+    "4": "Mid Top",
+    "5": "B Main (inner)",
+    "6": "Defender Spawn",
+    "7": "A Lobby (outer)",
+    "9": "Mid Bottom",
+    "10": "A Link",
+    "11": "Attacker Spawn",
+    "13": "B Main (outer)",
+    "14": "Mid Window",
+    "15": "B Elbow",
+    "16": "B Arch (outer)",
+    "17": "A Yard"
+  }
+}

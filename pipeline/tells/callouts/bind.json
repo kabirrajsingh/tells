@@ -1,0 +1,28 @@
+{
+  "map": "bind",
+  "source": "valorant-api.com",
+  "sites": {
+    "East": "A",
+    "West": "B"
+  },
+  "zones": {
+    "17": "A Site",
+    "4": "B Site",
+    "0": "A Exit",
+    "1": "B Elbow",
+    "2": "B Fountain",
+    "3": "A Tower (inner)",
+    "5": "B Short",
+    "6": "B Teleporter",
+    "7": "A Bath",
+    "8": "A Link",
+    "9": "B Hall",
+    "10": "A Short",
+    "11": "B Garden",
+    "12": "A Lobby",
+    "13": "B Link",
+    "14": "A Tower (outer)",
+    "15": "Defender Spawn",
+    "16": "Attacker Side Cave"
+  }
+}

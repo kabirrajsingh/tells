@@ -1,0 +1,262 @@
+"use client";
+
+import { useEffect, useMemo, useRef, useState } from "react";
+import { agentTitle } from "@/lib/format";
+import type { DecodedMap, ReplayClip } from "@/lib/types";
+
+interface Props {
+  map: DecodedMap;
+  clips: ReplayClip[];
+  title: string;
+  onClose: () => void;
+}
+
+const MIN_T = -3;
+const MAX_T = 65;
+
+export default function RoundReplay({ map, clips, title, onClose }: Props) {
+  const [clipIdx, setClipIdx] = useState(0);
+  const [t, setT] = useState(MIN_T);
+  const [playing, setPlaying] = useState(true);
+  const [speed, setSpeed] = useState<number>(1);
+  const canvasRef = useRef<HTMLCanvasElement>(null);
+
+  const clip = clips[clipIdx] ?? clips[0];
+  const endT = useMemo(() => {
+    if (!clip?.events.length) return MAX_T;
+    return Math.min(MAX_T, Math.max(25, Math.ceil(clip.events[clip.events.length - 1].t + 3)));
+  }, [clip]);
+
+  useEffect(() => {
+    setT(MIN_T);
+    setPlaying(true);
+  }, [clipIdx]);
+
+  useEffect(() => {
+    if (!playing) return;
+    let raf = 0;
+    let last = performance.now();
+    const tick = (now: number) => {
+      const dt = (now - last) / 1000;
+      last = now;
+      setT((cur) => {
+        const next = cur + dt * 4 * speed; // 4 game-seconds per real second at 1x
+        if (next >= endT) {
+          setPlaying(false);
+          return endT;
+        }
+        return next;
+      });
+      raf = requestAnimationFrame(tick);
+    };
+    raf = requestAnimationFrame(tick);
+    return () => cancelAnimationFrame(raf);
+  }, [playing, speed, endT]);
+
+  // Base map canvas
+  const base = useMemo(() => {
+    const { w, h, maskArr } = map;
+    const c = document.createElement("canvas");
+    c.width = w;
+    c.height = h;
+    const ctx = c.getContext("2d")!;
+    const img = ctx.createImageData(w, h);
+    for (let gy = 0; gy < h; gy++) {
+      for (let gx = 0; gx < w; gx++) {
+        const i = gy * w + gx;
+        if (!maskArr[i]) continue;
+        const edge = !maskArr[i - 1] || !maskArr[i + 1] || !maskArr[i - w] || !maskArr[i + w];
+        const o = ((h - 1 - gy) * w + gx) * 4;
+        img.data[o] = edge ? 140 : 32;
+        img.data[o + 1] = edge ? 156 : 40;
+        img.data[o + 2] = edge ? 176 : 52;
+        img.data[o + 3] = 255;
+      }
+    }
+    ctx.putImageData(img, 0, 0);
+    return c;
+  }, [map]);
+
+  useEffect(() => {
+    const cv = canvasRef.current;
+    if (!cv || !clip) return;
+    const cw = 640;
+    const ch = Math.round((cw * map.h) / map.w);
+    const scale = cw / map.w;
+    const dpr = window.devicePixelRatio || 1;
+    cv.width = cw * dpr;
+    cv.height = ch * dpr;
+    cv.style.width = `${cw}px`;
+    cv.style.height = `${ch}px`;
+
+    const ctx = cv.getContext("2d")!;
+    ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+    ctx.clearRect(0, 0, cw, ch);
+    ctx.imageSmoothingEnabled = false;
+    ctx.drawImage(base, 0, 0, cw, ch);
+
+    const toX = (x: number) => ((x - map.x0) / map.cell) * scale;
+    const toY = (y: number) => (map.h - (y - map.y0) / map.cell) * scale;
+
+    // Sites
+    map.sites.forEach((s) => {
+      const sx = toX(s.x);
+      const sy = toY(s.y);
+      ctx.beginPath();
+      ctx.arc(sx, sy, 12, 0, Math.PI * 2);
+      ctx.strokeStyle = "rgba(201,211,224,0.5)";
+      ctx.lineWidth = 1.5;
+      ctx.stroke();
+      ctx.fillStyle = "rgba(238,243,249,0.75)";
+      ctx.font = "700 10px ui-sans-serif, system-ui, sans-serif";
+      ctx.textAlign = "center";
+      ctx.textBaseline = "middle";
+      ctx.fillText(s.name.charAt(0), sx, sy + 0.5);
+    });
+
+    // Events up to current t
+    const active = clip.events.filter((e) => e.t <= t);
+    for (const e of active) {
+      const x = toX(e.x);
+      const y = toY(e.y);
+      const age = t - e.t;
+      const fade = Math.max(0.22, 1 - age / 14);
+      const teamCol = e.side === 0 ? "#e76624" : "#338ced";
+
+      if (e.kind === "cue") {
+        // Highlighted Tell cue pulse in amber
+        const pr = 8 + Math.min(26, age * 4);
+        ctx.beginPath();
+        ctx.arc(x, y, pr, 0, Math.PI * 2);
+        ctx.strokeStyle = `rgba(240, 179, 50, ${Math.max(0.15, 0.9 - age / 16)})`;
+        ctx.lineWidth = 2.5;
+        ctx.stroke();
+        ctx.beginPath();
+        ctx.arc(x, y, 6, 0, Math.PI * 2);
+        ctx.fillStyle = "#f0b332";
+        ctx.fill();
+        ctx.fillStyle = "#ffe59e";
+        ctx.font = "600 10px ui-sans-serif, system-ui, sans-serif";
+        ctx.textAlign = "left";
+        ctx.fillText(`TELL CUE: ${e.label}`, x + 9, y - 6);
+      } else if (e.kind === "plant") {
+        const pr = 10 + Math.min(20, age * 3);
+        ctx.beginPath();
+        ctx.arc(x, y, pr, 0, Math.PI * 2);
+        ctx.strokeStyle = `rgba(10, 172, 35, ${Math.max(0.25, 1 - age / 18)})`;
+        ctx.lineWidth = 2.5;
+        ctx.stroke();
+        ctx.fillStyle = "#4fe068";
+        ctx.beginPath();
+        ctx.arc(x, y, 5, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.font = "700 10px ui-sans-serif, system-ui, sans-serif";
+        ctx.textAlign = "left";
+        ctx.fillText(e.label, x + 9, y + 3);
+      } else if (e.kind === "kill") {
+        ctx.strokeStyle = "#00d4aa";
+        ctx.lineWidth = 2;
+        ctx.beginPath();
+        ctx.moveTo(x - 4, y - 4); ctx.lineTo(x + 4, y + 4);
+        ctx.moveTo(x + 4, y - 4); ctx.lineTo(x - 4, y + 4);
+        ctx.stroke();
+      } else {
+        ctx.globalAlpha = fade;
+        ctx.fillStyle = teamCol;
+        ctx.beginPath();
+        ctx.arc(x, y, e.kind === "cast" ? 4.2 : 3.2, 0, Math.PI * 2);
+        ctx.fill();
+        if (age < 4 && e.kind === "cast") {
+          ctx.fillStyle = "#dbe5f0";
+          ctx.font = "500 9.5px ui-sans-serif, system-ui, sans-serif";
+          ctx.textAlign = "left";
+          ctx.fillText(`${agentTitle(e.agent)} ${e.label}`, x + 6, y + 2);
+        }
+        ctx.globalAlpha = 1;
+      }
+    }
+  }, [base, clip, map, t]);
+
+  if (!clip) return null;
+
+  const recentFeed = clip.events
+    .filter((e) => e.t <= t && e.kind !== "pos")
+    .slice(-5)
+    .reverse();
+
+  return (
+    <div className="modal-backdrop" onClick={onClose}>
+      <div className="modal replay-modal" onClick={(e) => e.stopPropagation()}>
+        <div className="modal-head">
+          <div>
+            <h3>2D Round Replay <small>event-based · judge login only</small></h3>
+            <p className="muted" style={{ margin: "2px 0 0", fontSize: 12.5 }}>{title}</p>
+          </div>
+          <button className="btn-close" onClick={onClose} aria-label="Close replay">✕</button>
+        </div>
+
+        <div className="replay-clips">
+          {clips.map((c, i) => (
+            <button
+              key={i}
+              className={i === clipIdx ? "chip on" : "chip"}
+              onClick={() => setClipIdx(i)}
+            >
+              Example {i + 1} ({c.round}) · {c.won ? "ATK won" : "DEF won"}
+            </button>
+          ))}
+        </div>
+
+        <div className="replay-body">
+          <div className="replay-canvas-wrap">
+            <canvas ref={canvasRef} />
+            <div className="legend" style={{ marginTop: 8 }}>
+              <span><i className="dot" style={{ background: "#f0b332" }} />Tell cue</span>
+              <span><i className="dot" style={{ background: "#e76624" }} />Attack event</span>
+              <span><i className="dot" style={{ background: "#338ced" }} />Defence event</span>
+              <span><i className="dot" style={{ background: "#4fe068" }} />Plant</span>
+              <span><i className="cross" style={{ color: "#00d4aa" }}>×</i>Kill</span>
+            </div>
+          </div>
+          <div className="replay-feed">
+            <h4>Event feed <small>t = {t >= 0 ? `+${t.toFixed(1)}` : t.toFixed(1)} s</small></h4>
+            {recentFeed.length === 0 && <p className="muted" style={{ fontSize: 12 }}>Waiting for cues…</p>}
+            {recentFeed.map((e, i) => (
+              <div key={i} className={`feed-row k-${e.kind}`}>
+                <span className="feed-t">{e.t.toFixed(1)}s</span>
+                <span>
+                  {e.kind === "cue" ? "TELL " : e.kind === "plant" ? "PLANT " : e.kind === "kill" ? "KILL " : ""}
+                  {e.agent ? `${agentTitle(e.agent)} ` : ""}{e.label}
+                </span>
+              </div>
+            ))}
+          </div>
+        </div>
+
+        <div className="replay-controls">
+          <button className="btn" onClick={() => setPlaying((p) => !p)}>
+            {playing ? "Pause" : "Play"}
+          </button>
+          <button className="btn" onClick={() => { setT(MIN_T); setPlaying(true); }}>
+            Restart
+          </button>
+          <input
+            type="range"
+            min={MIN_T}
+            max={endT}
+            step={0.5}
+            value={t}
+            onChange={(e) => { setPlaying(false); setT(Number(e.target.value)); }}
+            style={{ flex: 1 }}
+          />
+          <span className="t-readout">{t >= 0 ? `${t.toFixed(0)}s` : "Buy"}</span>
+          <div className="seg" style={{ width: 132 }}>
+            {[0.5, 1, 2].map((s) => (
+              <button key={s} className={speed === s ? "on" : ""} onClick={() => setSpeed(s)}>{s}×</button>
+            ))}
+          </div>
+        </div>
+      </div>
+    </div>
+  );
+}

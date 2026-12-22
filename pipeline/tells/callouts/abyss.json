@@ -1,0 +1,28 @@
+{
+  "map": "abyss",
+  "source": "valorant-api.com",
+  "sites": {
+    "East": "A",
+    "West": "B"
+  },
+  "zones": {
+    "16": "A Site",
+    "5": "B Site",
+    "0": "B Lobby",
+    "1": "A Security",
+    "2": "A Lobby",
+    "3": "B Link (inner)",
+    "4": "Mid Bottom",
+    "6": "A Main (inner)",
+    "7": "Attacker Spawn",
+    "8": "Defender Spawn",
+    "9": "B Link (outer)",
+    "10": "Mid Bend",
+    "11": "A Link",
+    "12": "A Main (outer)",
+    "13": "B Main",
+    "14": "Mid Top",
+    "15": "Mid Catwalk",
+    "17": "B Tower"
+  }
+}

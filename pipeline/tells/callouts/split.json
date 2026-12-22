@@ -1,0 +1,28 @@
+{
+  "map": "split",
+  "source": "valorant-api.com",
+  "sites": {
+    "West": "B",
+    "East": "A"
+  },
+  "zones": {
+    "11": "A Site",
+    "2": "B Site",
+    "0": "B Lobby (outer)",
+    "1": "A Screens",
+    "3": "A Lobby",
+    "4": "Mid Top",
+    "5": "B Garage",
+    "6": "A Ramps",
+    "7": "Defender Spawn",
+    "8": "Mid Bottom",
+    "9": "B Tower",
+    "10": "A Tower",
+    "12": "B Alley",
+    "13": "B Link",
+    "14": "Attacker Spawn",
+    "15": "B Lobby (inner)",
+    "16": "A Sewer",
+    "17": "B Rafters"
+  }
+}

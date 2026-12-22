@@ -1,0 +1,28 @@
+{
+  "map": "ascent",
+  "source": "valorant-api.com",
+  "sites": {
+    "East": "A",
+    "West": "B"
+  },
+  "zones": {
+    "9": "A Site",
+    "2": "B Site",
+    "0": "Mid Top",
+    "1": "Defender Spawn",
+    "3": "A Main (inner)",
+    "4": "Mid Market (outer)",
+    "5": "Mid Link",
+    "6": "A Tree",
+    "7": "B Main (inner)",
+    "8": "A Lobby",
+    "10": "Mid Catwalk",
+    "11": "Attacker Spawn",
+    "12": "B Main (outer)",
+    "13": "Mid Market (inner)",
+    "14": "Mid Courtyard",
+    "15": "B Lobby",
+    "16": "A Main (outer)",
+    "17": "A Window"
+  }
+}

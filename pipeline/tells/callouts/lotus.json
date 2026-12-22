@@ -1,0 +1,29 @@
+{
+  "map": "lotus",
+  "source": "valorant-api.com",
+  "sites": {
+    "North": "A",
+    "Centre": "B",
+    "South": "C"
+  },
+  "zones": {
+    "12": "A Site",
+    "1": "C Site",
+    "14": "B Site",
+    "0": "A Top",
+    "2": "Attacker Spawn",
+    "3": "C Gravel",
+    "4": "A Rubble",
+    "5": "B Main",
+    "6": "B Upper",
+    "7": "C Hall",
+    "8": "Defender Spawn",
+    "9": "C Lobby",
+    "10": "A Lobby",
+    "11": "C Waterfall",
+    "13": "B Pillars",
+    "15": "C Door",
+    "16": "A Stairs",
+    "17": "A Main"
+  }
+}

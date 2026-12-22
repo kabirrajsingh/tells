@@ -1,0 +1,28 @@
+{
+  "map": "fracture",
+  "source": "valorant-api.com",
+  "sites": {
+    "South": "B",
+    "North": "A"
+  },
+  "zones": {
+    "0": "A Site",
+    "1": "B Site",
+    "2": "Attacker Side Bridge",
+    "3": "B Tree (outer)",
+    "4": "B Link",
+    "5": "A Door",
+    "6": "A Dish",
+    "7": "B Tunnel",
+    "8": "B Bench",
+    "9": "A Rope",
+    "10": "B Arcade",
+    "11": "A Main",
+    "12": "A Hall",
+    "13": "Attacker Spawn",
+    "14": "Defender Spawn",
+    "15": "B Tree (inner)",
+    "16": "A Gate",
+    "17": "B Generator"
+  }
+}

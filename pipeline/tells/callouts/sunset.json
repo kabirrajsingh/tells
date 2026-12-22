@@ -1,0 +1,28 @@
+{
+  "map": "sunset",
+  "source": "valorant-api.com",
+  "sites": {
+    "North": "A",
+    "South": "B"
+  },
+  "zones": {
+    "0": "A Site",
+    "6": "B Site",
+    "1": "B Main",
+    "2": "Attacker Spawn",
+    "3": "Mid Top (inner)",
+    "4": "Mid Courtyard",
+    "5": "A Main",
+    "7": "A Alley (inner)",
+    "8": "Mid Bottom (inner)",
+    "9": "Mid Top (outer)",
+    "10": "B Market",
+    "11": "A Link (outer)",
+    "12": "A Elbow",
+    "13": "Mid Bottom (outer)",
+    "14": "A Alley (outer)",
+    "15": "A Link (inner)",
+    "16": "B Boba",
+    "17": "A Lobby"
+  }
+}

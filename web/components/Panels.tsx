@@ -1,0 +1,281 @@
+"use client";
+
+import { agentTitle, fillText, mapTitle, type NameCtx, pct, playerName, sideWord } from "@/lib/format";
+import { KILL_COLOUR, WINDOW_COLOURS } from "@/lib/style";
+import type { Card, DecodedMap, Evidence, Habit, IndexDoc, PlacementRow, Side, TeamDoc, TeamMap } from "@/lib/types";
+
+/** k of n with a proportion bar. The count is always printed: no stat without its sample size. */
+export function KBar({ k, n, label, onClick, active }: { k: number; n: number; label?: React.ReactNode; onClick?: () => void; active?: boolean }) {
+  const p = n ? k / n : 0;
+  return (
+    <div className={`kbar${onClick ? " clickable" : ""}${active ? " active" : ""}`} onClick={onClick}>
+      {label && <div className="kbar-label">{label}</div>}
+      <div className="kbar-row">
+        <div className="kbar-track"><div className="kbar-fill" style={{ width: `${Math.max(p * 100, 1.5)}%` }} /></div>
+        <div className="kbar-num">{k}/{n} <span>{pct(k, n)}</span></div>
+      </div>
+    </div>
+  );
+}
+
+const CARD_LABEL: Record<Card["type"], string> = {
+  placeable: "Placeable hotspot",
+  antistrat: "Anti-strat",
+  op_setup: "Operator set-up",
+  op_ownership: "Operator ownership",
+  op_duel: "Operator duels",
+  tell: "Tell",
+  predictability: "Predictability",
+  self_scout: "Self-scout",
+};
+
+export function Cards({
+  cards, team, mapName, ctx, demo, onPick, onReplay,
+}: {
+  cards: Card[];
+  team: TeamDoc;
+  mapName: string;
+  ctx: NameCtx;
+  demo: boolean;
+  onPick: (c: Card) => void;
+  onReplay?: (replayId: string, title: string) => void;
+}) {
+  if (!cards.length) return <p className="muted">Not enough rounds on this side for a confident card. Try “Both” or another map.</p>;
+  return (
+    <div className="card-list">
+      {cards.slice(0, 16).map((c, i) => (
+        <div key={i} className={`card t-${c.type}`}>
+          <button className="card-body-btn" onClick={() => onPick(c)}>
+            <div className="card-head">
+              <span className="card-type">{CARD_LABEL[c.type]}</span>
+              <span className="card-side">{sideWord(c.side)}</span>
+            </div>
+            <p>{fillText(c.text, team, mapName, ctx)}</p>
+            <div className="card-ev">
+              <div className="kbar-track"><div className="kbar-fill" style={{ width: `${c.n ? (100 * c.k) / c.n : 0}%` }} /></div>
+              <span>n={c.n}{c.type !== "predictability" ? ` · ${c.k}/${c.n}` : " rounds"}</span>
+            </div>
+          </button>
+          {(c.backtest || c.replayId) && (
+            <div className="card-meta-row">
+              {c.backtest && (
+                <span className="bt-chip" title="Discovered in early matches, verified on held-out later matches">
+                  Held {Math.round(c.backtest.rate * 100)}% later · {c.backtest.k}/{c.backtest.n}
+                </span>
+              )}
+              {c.replayId && (
+                demo ? (
+                  <span className="replay-locked" title="Per-round 2D replays stay behind the judge login per GRID licence">
+                    Replay: judge login
+                  </span>
+                ) : onReplay ? (
+                  <button
+                    className="replay-btn"
+                    onClick={() => onReplay(c.replayId!, fillText(c.text, team, mapName, ctx))}
+                  >
+                    Watch 2D replay
+                  </button>
+                ) : null
+              )}
+            </div>
+          )}
+        </div>
+      ))}
+    </div>
+  );
+}
+
+export function UtilityPanel({ index, placements, map, evidence, onZone }: { index: IndexDoc; placements: PlacementRow[]; map: DecodedMap; evidence: Evidence | null; onZone: (z: number) => void }) {
+  const rounds = new Set(placements.map((p) => p[11]));
+  const byZone = new Map<number, Set<number>>();
+  for (const p of placements) {
+    if (!byZone.has(p[8])) byZone.set(p[8], new Set());
+    byZone.get(p[8])!.add(p[11]);
+  }
+  const zones = [...byZone.entries()].sort((a, b) => b[1].size - a[1].size).slice(0, 8);
+  const n = evidence?.rounds ?? rounds.size;
+  const byAb = index.placeables.map((pl, i) => ({ pl, k: placements.filter((p) => p[0] === i).length }));
+  return (
+    <div>
+      <h4>Where it lands <small>rounds with ≥1 landing in the zone</small></h4>
+      {zones.length === 0 && <p className="muted">No utility for this filter.</p>}
+      {zones.map(([z, rs]) => (
+        <KBar key={z} k={rs.size} n={n} label={map.zones[z]?.name ?? `Zone ${z}`} onClick={() => onZone(z)} />
+      ))}
+      <h4>By ability</h4>
+      <ul className="plain">
+        {byAb.filter((a) => a.k).map(({ pl, k }) => (
+          <li key={pl.id}>
+            {pl.label} ({pl.agent}): <b>{k}</b>{" "}
+            <small>{pl.kind === "thrown" ? "throw model" : pl.kind === "wall" ? "wall ray" : "floor ray"}</small>
+          </li>
+        ))}
+      </ul>
+      <p className="fine">
+        Placeables use aim-ray marching (trapwires capped at 8 m, floor items capped at 8–10 m); thrown utility uses a
+        5-fold CV ridge throw model fitted to damage ground truth. See <a href="method">How it works</a>.
+      </p>
+    </div>
+  );
+}
+
+export function OperatorPanel({ tm, team, map, side, ctx }: { tm: TeamMap; team: TeamDoc; map: DecodedMap; side: Side; ctx: NameCtx }) {
+  const op = tm.op.sides[side];
+  if (!op) return <p className="muted">No {sideWord(side).toLowerCase()} rounds on this map.</p>;
+  const buys = ["full", "half", "eco"].filter((b) => op.byBuy[b]);
+  return (
+    <div>
+      <h4>Buys an Operator <small>{sideWord(side).toLowerCase()}, by team buy</small></h4>
+      {buys.map((b) => (
+        <KBar key={b} k={op.byBuy[b].op} n={op.byBuy[b].rounds} label={`${b === "full" ? "Full buy" : b === "half" ? "Half / force" : "Eco"} rounds`} />
+      ))}
+      <h4>Who holds it <small>{op.opRounds} Operator rounds</small></h4>
+      {op.holders.map((h) => (
+        <KBar key={h.player} k={h.rounds} n={op.opRounds} label={playerName(team, h.player, ctx)} />
+      ))}
+      <h4>Where it is <small>first sighting in each window</small></h4>
+      <div className="legend">
+        <span><i className="dot" style={{ background: WINDOW_COLOURS[0] }} />0–20 s</span>
+        <span><i className="dot" style={{ background: WINDOW_COLOURS[1] }} />20–40 s</span>
+        <span><i className="dot" style={{ background: "#9aa6b6" }} />filled = aggressive</span>
+        <span><i className="ring" />ring = passive</span>
+        <span><i className="cross" style={{ color: KILL_COLOUR }}>×</i>Operator kill</span>
+      </div>
+      {op.windows.map((w, wi) => (
+        <div key={w.window} className="window">
+          <div className="window-head" style={{ borderColor: WINDOW_COLOURS[wi] }}>
+            {w.window} · seen in {w.rounds} rounds · aggressive {pct(w.aggressive, w.rounds)}
+          </div>
+          {w.zones.slice(0, 3).map((z) => (
+            <KBar key={z.zone} k={z.k} n={w.rounds} label={map.zones[z.zone]?.name} />
+          ))}
+        </div>
+      ))}
+      <h4>Opening duels</h4>
+      {op.firstDuels.n ? (
+        <KBar k={op.firstDuels.won} n={op.firstDuels.n} label="Operator holder in first duel: won" />
+      ) : (
+        <p className="muted">No opening duels involving the Operator holder.</p>
+      )}
+      <p className="fine">“Aggressive” = further toward the enemy spawn than 75% of all players on this map, side and time window.</p>
+    </div>
+  );
+}
+
+export function TellsPanel({
+  tm, team, map, mapName, ctx, demo, onFocus, onReplay,
+}: {
+  tm: TeamMap;
+  team: TeamDoc;
+  map: DecodedMap;
+  mapName: string;
+  ctx: NameCtx;
+  demo: boolean;
+  onFocus: (f: { zones: number[]; site: number | null }) => void;
+  onReplay?: (replayId: string, title: string) => void;
+}) {
+  const t = tm.tells;
+  const plants = Object.entries(t.plants ?? {}).sort((a, b) => b[1] - a[1]);
+  return (
+    <div>
+      <h4>Where they hit <small>{t.rounds ?? 0} attack rounds</small></h4>
+      {plants.map(([s, k]) => (
+        <KBar key={s} k={k} n={t.rounds ?? 0} label={s === "No plant" ? s : `${s} Site`}
+          onClick={() => onFocus({ zones: [], site: map.sites.findIndex((x) => x.name === s) })} />
+      ))}
+      <h4>Tells <small>early cue (first 15 s) → plant site</small></h4>
+      {!t.tells?.length && <p className="muted">No cue clears the bar here (n ≥ 6, ≥ 60%, and 1.25× the usual rate).</p>}
+      {t.tells?.map((tl, i) => (
+        <div key={i} className="tell-item">
+          <KBar k={tl.k} n={tl.n} label={fillText(tl.text, team, mapName, ctx)}
+            onClick={() => onFocus({ zones: [tl.zone], site: tl.site })} />
+          {tl.replayId && (
+            demo ? (
+              <span className="replay-locked">2D replay behind judge login</span>
+            ) : onReplay ? (
+              <button className="replay-btn" onClick={() => onReplay(tl.replayId!, fillText(tl.text, team, mapName, ctx))}>
+                Watch 2D replay
+              </button>
+            ) : null
+          )}
+        </div>
+      ))}
+      <p className="fine">Cue = an ability cast by that agent from that zone between −3 s and 15 s. “Usually” is the site’s share of all attack rounds.</p>
+    </div>
+  );
+}
+
+function habitLabel(h: Habit, team: TeamDoc, map: DecodedMap, ctx: NameCtx) {
+  if (h.kind === "plant") return `Plant site: ${map.sites[h.top]?.name ?? "?"} Site`;
+  const who = `${agentTitle(h.agent)} (${playerName(team, h.player, ctx)})`;
+  if (h.kind === "placeable") return `${who}: ${h.ability} → ${map.zones[h.top]?.name}`;
+  return `${who}: early set-up → ${map.zones[h.top]?.name}`;
+}
+
+export function PredictPanel({ team, tm, map, mapName, ctx, onFocus, onMap }: { team: TeamDoc; tm: TeamMap; map: DecodedMap; mapName: string; ctx: NameCtx; onFocus: (f: { zones: number[]; site: number | null }) => void; onMap: (m: string) => void }) {
+  const sides: Side[] = ["defender", "attacker"];
+  return (
+    <div>
+      <div className="pi-row">
+        {sides.map((s) => {
+          const p = tm.pi[s];
+          return (
+            <div key={s} className="pi">
+              <div className="pi-side">{sideWord(s)}</div>
+              {p ? (
+                <>
+                  <div className="pi-value">{Math.round(p.value * 100)}</div>
+                  <div className="pi-scale">
+                    <div className="pi-track" />
+                    {p.percentile != null && <div className="pi-marker" style={{ left: `${p.percentile * 100}%` }} />}
+                  </div>
+                  <div className="pi-note">
+                    {p.percentile != null
+                      ? p.percentile >= 0.5
+                        ? `more predictable than ${Math.floor(p.percentile * 100)}% of ${p.of} profiles`
+                        : `less predictable than ${Math.floor((1 - p.percentile) * 100)}% of ${p.of} profiles`
+                      : ""}
+                    <br />n = {p.rounds} rounds · {p.channels.length} habits
+                  </div>
+                </>
+              ) : (
+                <div className="muted">Too few rounds</div>
+              )}
+            </div>
+          );
+        })}
+      </div>
+      <h4>Habits on {mapTitle(mapName)} <small>most repeated first</small></h4>
+      {sides.flatMap((s) =>
+        (tm.pi[s]?.channels ?? [])
+          .slice()
+          .sort((a, b) => b.k / b.n - a.k / a.n)
+          .slice(0, 6)
+          .map((h, i) => (
+            <KBar key={`${s}${i}`} k={h.k} n={h.n} label={<><span className="side-tag">{sideWord(s)}</span> {habitLabel(h, team, map, ctx)}</>}
+              onClick={() => onFocus(h.kind === "plant" ? { zones: [], site: h.top } : { zones: [h.top], site: null })} />
+          )),
+      )}
+      <h4>Across maps</h4>
+      <table className="mini">
+        <thead><tr><th>Map</th><th>Defence</th><th>Attack</th><th>Rounds</th></tr></thead>
+        <tbody>
+          {Object.entries(team.maps)
+            .sort((a, b) => b[1].evidence.all.rounds - a[1].evidence.all.rounds)
+            .map(([m, d]) => (
+              <tr key={m} className={m === mapName ? "on" : ""} onClick={() => onMap(m)}>
+                <td>{mapTitle(m)}</td>
+                <td>{d.pi.defender ? Math.round(d.pi.defender.value * 100) : "–"}</td>
+                <td>{d.pi.attacker ? Math.round(d.pi.attacker.value * 100) : "–"}</td>
+                <td>{d.evidence.all.rounds}</td>
+              </tr>
+            ))}
+        </tbody>
+      </table>
+      <p className="fine">
+        Predictability = 1 − the average normalised entropy of a team’s habits (each player’s early set-up zone, each
+        placeable’s landing zone, plant site), weighted by sample size. 100 = they do the same thing every round.
+      </p>
+    </div>
+  );
+}

@@ -1,0 +1,50 @@
+# NOTE: .idea/, .junie/ and .air/ are deliberately NOT ignored.
+# The hackathon rules encourage committing them as evidence of JetBrains tool use.
+# Only machine-local IDE files are excluded below.
+.idea/workspace.xml
+.idea/shelf/
+.idea/tasks.xml
+.idea/dataSources/
+.idea/dataSources.local.xml
+.idea/usage.statistics.xml
+
+# Node / web
+node_modules/
+dist/
+build/
+*.log
+
+# Python
+__pycache__/
+.venv/
+venv/
+
+# Unity / Godot (if Category 3 uses them)
+[Ll]ibrary/
+[Tt]emp/
+[Oo]bj/
+[Ll]ogs/
+.godot/
+
+# GRID hackathon data: licensed for the hackathon only, must NEVER be committed
+# (README of cloud9esports/stl-hackathon-2026-grid-starter). Keep the data repo
+# NEXT TO this project, not inside it. Derived extracts that contain data count too.
+stl-hackathon-2026-grid-starter/
+*.zst
+*.jsonl
+*.parquet
+*.sqlite
+*.duckdb
+# Check before every push:
+#   git ls-files | grep -Ei '\.(zst|jsonl|parquet|sqlite|duckdb)$|stl-hackathon-2026-grid-starter'
+
+# Secrets (GRID API keys etc.)
+.env
+.env.*
+
+# OS
+.DS_Store
+
+# Derived data written by the TELLS pipeline (never commit)
+data/
+web/public/data/

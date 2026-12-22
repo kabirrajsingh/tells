@@ -1,0 +1,29 @@
+{
+  "map": "haven",
+  "source": "valorant-api.com",
+  "sites": {
+    "Centre": "B",
+    "East": "A",
+    "West": "C"
+  },
+  "zones": {
+    "3": "C Site",
+    "6": "A Site",
+    "4": "B Site",
+    "0": "Mid Doors (outer)",
+    "1": "Defender Spawn",
+    "2": "A Long",
+    "5": "A Garden",
+    "7": "C Link",
+    "8": "C Cubby",
+    "9": "Attacker Spawn",
+    "10": "C Garage",
+    "11": "A Sewer",
+    "12": "Mid Courtyard",
+    "13": "A Link",
+    "14": "A Lobby",
+    "15": "B Back",
+    "16": "Mid Doors (inner)",
+    "17": "C Lobby"
+  }
+}

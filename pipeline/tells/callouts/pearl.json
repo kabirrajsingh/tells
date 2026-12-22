@@ -1,0 +1,28 @@
+{
+  "map": "pearl",
+  "source": "valorant-api.com",
+  "sites": {
+    "North": "A",
+    "South": "B"
+  },
+  "zones": {
+    "13": "A Site",
+    "7": "B Site",
+    "0": "A Dugout",
+    "1": "B Ramp",
+    "2": "Mid Top",
+    "3": "B Tower",
+    "4": "Mid Doors (inner)",
+    "5": "A Link",
+    "6": "Defender Spawn",
+    "8": "Mid Connector",
+    "9": "Mid Shops",
+    "10": "A Art",
+    "11": "Attacker Spawn",
+    "12": "B Link",
+    "14": "Defender Side Records",
+    "15": "Mid Doors (outer)",
+    "16": "B Main",
+    "17": "A Secret"
+  }
+}

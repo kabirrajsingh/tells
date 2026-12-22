@@ -1,0 +1,28 @@
+{
+  "map": "breeze",
+  "source": "valorant-api.com",
+  "sites": {
+    "North": "A",
+    "South": "B"
+  },
+  "zones": {
+    "0": "A Site",
+    "12": "B Site",
+    "1": "B Back",
+    "2": "Attacker Spawn",
+    "3": "Defender Spawn",
+    "4": "B Main",
+    "5": "Mid Pillar",
+    "6": "A Shop (outer)",
+    "7": "B Wall",
+    "8": "A Bridge",
+    "9": "A Shop (inner)",
+    "10": "A Ramp",
+    "11": "Defender Side Arches",
+    "13": "Mid Cannon",
+    "14": "Mid Bottom",
+    "15": "Mid Wood Doors",
+    "16": "B Elbow",
+    "17": "B Tunnel"
+  }
+}

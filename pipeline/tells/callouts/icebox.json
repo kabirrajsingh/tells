@@ -1,0 +1,28 @@
+{
+  "map": "icebox",
+  "source": "valorant-api.com",
+  "sites": {
+    "West": "A",
+    "East": "B"
+  },
+  "zones": {
+    "15": "B Site",
+    "12": "A Site",
+    "0": "A Rafters",
+    "1": "B Yellow",
+    "2": "Attacker Spawn",
+    "3": "B Back",
+    "4": "A Nest",
+    "5": "B Tube",
+    "6": "A Screen",
+    "7": "B Hall",
+    "8": "B Garage",
+    "9": "Mid Blue",
+    "10": "B Kitchen",
+    "11": "A Pipes",
+    "13": "B Green",
+    "14": "A Belt",
+    "16": "Mid Boiler",
+    "17": "B Snowman"
+  }
+}

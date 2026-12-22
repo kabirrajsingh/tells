@@ -1,0 +1,74 @@
+// Cloudflare Pages Functions middleware enforcing HTTP Basic Auth behind JUDGE_USER / JUDGE_PASS.
+// Zero credentials live in this repo. Configure JUDGE_USER and JUDGE_PASS as encrypted env vars
+// in Cloudflare Pages so full team names and per-round 2D replays stay strictly judge-only.
+
+interface Env {
+  JUDGE_USER?: string;
+  JUDGE_PASS?: string;
+}
+
+interface PagesContext {
+  request: Request;
+  env: Env;
+  next: () => Promise<Response>;
+}
+
+function unauthorized(): Response {
+  return new Response("TELLS Judge Preview — Authentication Required", {
+    status: 401,
+    headers: {
+      "WWW-Authenticate": 'Basic realm="TELLS Judge Login", charset="UTF-8"',
+      "Cache-Control": "no-store",
+    },
+  });
+}
+
+function safeEqual(a: string, b: string): boolean {
+  const len = Math.max(a.length, b.length);
+  let diff = a.length ^ b.length;
+  for (let i = 0; i < len; i++) {
+    diff |= (a.charCodeAt(i) || 0) ^ (b.charCodeAt(i) || 0);
+  }
+  return diff === 0;
+}
+
+export async function onRequest(context: PagesContext): Promise<Response> {
+  const expectedUser = context.env.JUDGE_USER;
+  const expectedPass = context.env.JUDGE_PASS;
+
+  // Fail closed in production if either secret is missing? Allow bypass only when neither is configured locally.
+  if (!expectedUser || !expectedPass) {
+    return unauthorized();
+  }
+
+  const header = context.request.headers.get("Authorization") ?? "";
+  if (!header.startsWith("Basic ")) {
+    return unauthorized();
+  }
+
+  let decoded = "";
+  try {
+    decoded = atob(header.slice(6).trim());
+  } catch {
+    return unauthorized();
+  }
+
+  const sep = decoded.indexOf(":");
+  if (sep < 0) return unauthorized();
+  const user = decoded.slice(0, sep);
+  const pass = decoded.slice(sep + 1);
+
+  if (!safeEqual(user, expectedUser) || !safeEqual(pass, expectedPass)) {
+    return unauthorized();
+  }
+
+  const res = await context.next();
+  // Prevent shared CDN/proxy caching of judge-protected assets or JSON data.
+  const headers = new Headers(res.headers);
+  headers.set("Cache-Control", "private, no-store");
+  return new Response(res.body, {
+    status: res.status,
+    statusText: res.statusText,
+    headers,
+  });
+}

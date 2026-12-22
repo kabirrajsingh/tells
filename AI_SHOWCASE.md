@@ -1,0 +1,86 @@
+# AI Showcase: building TELLS with AI agents
+
+A running log of how TELLS is built with AI coding agents and JetBrains tools: prompts, agent sessions, what failed, and what got caught. This file **is** the **Best AI-Powered Workflow Story** bonus entry. There is no bonus video.
+
+> **Rule for every session from here on:** run the agents (Claude, Junie) **inside JetBrains Air** or IntelliJ IDEA, and log each session here with a few screenshots. Screen recording is optional; the rules don't require it. The bonus is judged only on visible use of JetBrains IDEs, Junie or Air.
+
+---
+
+## Session 1 · 27 Nov 2026 · "work till the first version is ready"
+
+**Agent:** Claude Code (Opus 5.5), running as an autonomous goal (`/goal work till i have the first version ready`).
+**Where:** a terminal session, *not* yet inside JetBrains Air. Session 2 onwards runs inside Air.
+**Starting point:** `PLAN.md` / `IDEAS.md` and no code at all.
+**End state:** a working end-to-end v1: pipeline, map view, four tabs, insight cards, a Method page and unit tests.
+
+### What the agent did, in order
+
+1. **Read the plan and the data licence before touching data.** It downloaded only the starter repo's README, LICENSE and AGENTS.md first. Licence §4(c) requires the "don't train / don't retain" option in any AI tool that sees the data. The agent can't verify account settings, so it set itself a rule: **only print schema (key names, types, counts) and aggregates, never raw event values.** All schema discovery went through two small profilers that print key paths and value types only.
+2. **Got the data next to the repo, never inside it.** The sparse git clone failed twice (`fetch-pack: invalid index-pack output`, early EOF on a 1.4 GB pack). The agent switched to a resumable per-file `curl` download (857 feeds + 856 supplements) and verified every file with `zstd -t`.
+3. **Mapped the schema without reading data.** Key finding: damage and kill events carry *both* players' 2D positions plus the damage source (weapon or ability ID). Spike 5 of the plan ("do damage events carry the ability ID and victim position?") answered **yes**, so the throw model can come back later.
+4. **Wrote the ingest** (`pipeline/tells/ingest.py`). It streams every feed, tracks rounds and freeze-end snapshots, drops rolled-back games, and joins the 1.5M supplement casts.
+5. **Hit a resource wall and rerouted.** The Mac was at load average ~300 from other jobs, and ingest crawled (~1.5 h ETA). The agent checked the Linux PC (load 1, 24 threads) and copied the data there over LAN. It also fixed a Python 3.12 incompatibility on the way (`zstandard.open(...,"rb")` can't iterate lines; wrapped it in `io.BufferedReader`). **Full ingest: 112 s.** Results: 2,081 maps, 42.6k rounds, 1.51M casts, 1.14M damage events, 298k kills.
+6. **Drew the maps from footsteps.** Occupancy grids at 50 cm. The first render showed Haven as 586 m wide, because a stray cluster of off-map samples stretched the bounds. Fix: a flood fill keeps only the largest connected blob. The maps now read clearly; Lotus shows its three sites.
+7. **Estimated placeable landings** (aim-ray marching), then checked them with aggregate statistics rather than trust. Trapwires are placed standing still (median speed ≈ 0.1 m/s) with a level aim, which supports the 2D wall-ray model. After raising the range to 25 m, 91% of trapwire rays reach a wall. Floor-placed utility is aimed almost level, so its 8 m cap often decides the distance. That limit is **stated on the Method page** rather than hidden.
+8. **Built the analysis layer.** Operator profiler (0–20 s vs 20–40 s, aggressive vs passive, buy type, opening duels), attack tells (early cue → plant site, Wilson-ranked), the Predictability Index (Miller–Madow entropy, percentile against 968 team-map profiles), self-scout cards, and placeable hotspot cards.
+9. **Built the Next.js 16 static app.** The agent read the bundled Next 16 docs (`node_modules/next/dist/docs`) before configuring `output: "export"`. npm failed once with `ECONNRESET` while a parallel session was also installing, so it retried with backoff and dropped ESLint from the tree.
+10. **Looked at its own output.** Headless-Chrome screenshots of every tab (in demo mode, so only anonymised names) caught two real bugs that type checks and tests could not:
+    - **Spawns were wrong.** Defenders walk onto site during the buy phase, so freeze-end positions put "Defender spawn" next to a site. Fix: record positions at round start and take the densest 4 m block.
+    - **Placeable hotspot cards were missing.** GRID agent names are lowercase (`cypher`), so the agent filter matched nothing. Fix: case-insensitive matching.
+11. **Unit tests on synthetic maps** (no data in tests): ray marching, the trapwire span, floor pitch and cap, the outlier-blob filter, Wilson ranking, entropy and Predictability. 7/7 pass.
+
+### Numbers from the session
+
+| Step | Result |
+|---|---|
+| Data downloaded | 1,713 files, ~1 GB compressed |
+| Full ingest (Linux PC, 22 workers) | 112 s |
+| Analysis + export | ~75 s |
+| Placeable landings estimated | 90,675 |
+| Teams profiled | 160 |
+| Bugs caught by looking at screenshots | 2 (spawn placement, agent-name case) |
+
+### Follow-up in the same session: JetBrains project set-up (roadmap item 1)
+
+- Planning: the agent reviewed v1 against the five judging criteria and proposed a ranked roadmap (now in `PLAN.md`). Kabir decided: TELLS to feature-complete first, then a data-free Category 3 game.
+- Added shared run configurations (`.run/`: ingest, prepare, analyze, tests, web dev, web build) and Junie project guidelines (`.junie/guidelines.md`).
+- Added Qodana for the pipeline (`qodana.yaml`) plus a CI workflow. It also runs the unit tests and the data-safety check.
+- Added four saved SQL queries for the IDE's Database tool window (`pipeline/queries/`). All four were checked against the local DuckDB.
+- The machine has IntelliJ IDEA 2026.2 installed (no separate PyCharm, WebStorm or DataGrip). IDEA Ultimate covers all three, so the README names IDEA. **JetBrains Air still needs installing.**
+
+### Next sessions (inside Air)
+
+- An Air agent adding real callout JSONs from `/label`, composition filter, and Cloudflare Pages live deploy verification.
+- DataGrip on `data/tells.duckdb`: live SQL scouting screenshots (Operator buy type, trapwire 8 m validation).
+
+---
+
+## Session 2a · 23 Dec 2026 · Empirical validation, Match Prep Dossier & 2D replay sprint
+
+**Agent:** Antigravity (terminal/editor session, *not* inside JetBrains Air — recorded candidly so only Air/IDEA sessions are credited as JetBrains use).
+**Goal:** Turn TELLS v1 from a strong prototype into an empirically validated, match-day scouting product informed by pro VALORANT coaching priorities.
+
+### Empirical catches & upgrades
+
+1. **Trapwire range bug caught against damage ground truth:** Matching 775 real `trapwire` damage events (`damage_r`) against ray-marched segments revealed the initial 25 m ray over-shot corridors (`5.54 m` median, `10.22 m` p75). Tightening `trapwire` `max_range` to **8 m** dropped error to **4.60 m median / 6.97 m p75 (−36.5% vs caster-pos baseline, 82.5% exact zone match)**.
+2. **Standardized ridge throw model across 9 thrown abilities (`17,698` matched casts, 5-fold CV grouped by `game_id`):** An unstandardized ridge penalty (`λ=2.0`) under-weighted `dz²` and `dz³` (caught by a synthetic ballistic unit test: `1.47 m` → `<1.2 m`). Switching to feature-standardized ridge regression with `wall_distance` achieved **4.51–7.13 m median error (−68.4% to −77.9% vs baseline)** and **62.7%–82.0% exact zone match** (best: `FRAG/ment` 4.51 m / 82.0% zone, `Hot Hands` 4.52 m / 81.2% zone). Total modeled landings jumped **90,675 → 260,661** across **15 abilities** (all 8 Sentinel placeables + 7 thrown utilities).
+3. **Predictability Index vs. round win rate tested honestly (`1,434` profiles, ≥20 rounds):**
+   - **Attack (`n=716`, `r = −0.091`):** Q1 least predictable wins **55.5%** vs Q4 most predictable **50.8%** (**+4.7 pp**).
+   - **Defence (`n=718`, `r = −0.014`):** Q1 **50.3%** vs Q4 **48.5%** (`+1.8 pp` — structure alone holds until anti-stratted).
+4. **Chronological backtest (early half → unseen later matches):** Placeable hotspots (`887` patterns) held **10,397/27,312 (38.1%)** in future matches (~6.8× lift over uniform 1/18 zones); attack tells (`980` patterns) held **2,979/6,048 (49.3%)**.
+5. **Product features added:** Anti-strat cards (hit vs avoid WR + top clearing utility), event-based **2D Tell Round Replay** modal (strictly locked behind judge login; disabled in `?demo=1`), printable **Match Prep Dossier** (`tab=prep` + `@media print`), **Agent & Patch filters**, dev-only **Callout Labeller** (`/label`), and fail-closed Cloudflare Pages **HTTP Basic Auth middleware** (`web/functions/_middleware.ts`).
+6. **Tests & runtime fix:** Added 5 synthetic unit tests (`12/12` passing in `make test`). Fixed a `numpy.int64` DuckDB bind error in `build_round_replay` discovered on the Linux PC run (`133 s` total, `32 MB` JSON across 160 teams and 12 maps).
+7. **Deadline typo fixed:** Official deadline `12 Jan 2027 11:00 AM PT` is **`13 Jan 2027 00:30 AM IST`** (not 12 Jan).
+
+### Next session (Session 2b — real callouts, composition filter, zoom/pan & JetBrains setup)
+
+**Session 2b · 23 Dec 2026**
+- **Built (`Antigravity` session — recorded candidly):**
+  - Added [`build_callouts.py`](pipeline/tells/build_callouts.py) matching all **12/12 maps** to official descriptive VALORANT callout names (no Riot art/icons) — turning `"Mid Approach (south)"` → **`C Door`**, `"West Site"` → **`C Site`**, etc. C9 GC's signature tell now reads: *"Omen uses dark cover from C Door in the first 15 s → C 93% (13/14; usually 41%) — **Held 88% later (7/8)**."*
+  - Added **Composition filter** (completing 9/9 spec filters) and smooth **MapCanvas zoom (`1×–3.5×`) & drag-pan**.
+  - Verified `13/13` unit tests, `make web`, `make check-data-safety`, and fresh `?demo=1` QA screenshots.
+  - Wrote [`DEVPOST_SUBMISSION.md`](DEVPOST_SUBMISSION.md) (complete Devpost story + 2:50 YouTube demo script).
+- **JetBrains tooling installed & launched:**
+  - Installed **JetBrains Air (`262.834.70`)** at `/Applications/Air.app` via `brew install --cask jetbrains-air`.
+  - Added committable [`.idea/dataSources.xml`](.idea/dataSources.xml) pointing IntelliJ Database tools to `$PROJECT_DIR$/data/tells.duckdb` (ephemeral IDE state excluded in `.gitignore`).
+  - Opened `cloud9-jetbrains/` in both **IntelliJ IDEA** and **JetBrains Air** so Session 3 (screenshots + live SQL + Cloudflare Pages deploy verification) runs directly inside JetBrains.
