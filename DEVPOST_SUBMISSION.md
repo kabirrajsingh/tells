@@ -11,10 +11,10 @@ Copy-paste-ready Devpost submission text + tight **2:50 YouTube demo video scrip
 - **Category:** **Category 1 — VALORANT / Game Changers: Tactical Scouting, Utility Placement & Operator Profiler**
 - **Bonus category:** **Best AI-Powered Workflow Story** *(link `https://github.com/kabirrajsingh/tells/blob/main/AI_SHOWCASE.md`)*
 - **Public GitHub repo:** `https://github.com/kabirrajsingh/tells` *(MIT License, `.idea/`, `.run/`, `.junie/`, `qodana.yaml` committed; zero GRID data committed)*
-- **Testing access (paste after Cloudflare Pages deploy):**
-  - URL: `https://<your-pages-url>.pages.dev/`
-  - Username: `<JUDGE_USER>`
-  - Password: `<JUDGE_PASS>`
+- **Testing access (fail-closed HTTP Basic Auth on Cloudflare Pages):**
+  - URL: `https://tells-c9.pages.dev/`
+  - Username: `<JUDGE_USER>` *(provided privately in Devpost testing instructions — not committed to git)*
+  - Password: `<JUDGE_PASS>` *(provided privately in Devpost testing instructions — not committed to git)*
   - *Note: Judge login unlocks full team/player names and event-based 2D Tell Round Replays. Add `?demo=1` to preview public anonymised mode (used in README screenshots and the video).*
 
 ---

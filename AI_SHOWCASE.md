@@ -83,4 +83,16 @@ A running log of how TELLS is built with AI coding agents and JetBrains tools: p
 - **JetBrains tooling installed & launched:**
   - Installed **JetBrains Air (`262.834.70`)** at `/Applications/Air.app` via `brew install --cask jetbrains-air`.
   - Added committable [`.idea/dataSources.xml`](.idea/dataSources.xml) pointing IntelliJ Database tools to `$PROJECT_DIR$/data/tells.duckdb` (ephemeral IDE state excluded in `.gitignore`).
-  - Opened `cloud9-jetbrains/` in both **IntelliJ IDEA** and **JetBrains Air** so Session 3 (screenshots + live SQL + Cloudflare Pages deploy verification) runs directly inside JetBrains.
+  - Opened `cloud9-jetbrains/` in both **IntelliJ IDEA** and **JetBrains Air** so live SQL exploration and IDE workflows run directly inside JetBrains.
+
+---
+
+## Session 3 · 23 Dec 2026 · Cloudflare Pages judge-login deploy, SQL check & CI verification
+
+**Agent:** Antigravity (CLI verification session — recorded candidly; not credited as an Air/IDEA agent run).
+- **Cloudflare Pages fail-closed deployment:** Deployed `web/out` + `web/functions/_middleware.ts` to **`https://tells-c9.pages.dev/`** with encrypted `JUDGE_USER` / `JUDGE_PASS` secrets (zero credentials in git). Verified:
+  - Unauthenticated `/` and `/data/index.json` and `/data/teams/3429.json` → **HTTP `401`** (`WWW-Authenticate: Basic realm="TELLS Judge Login", charset="UTF-8"`).
+  - Authenticated `/?demo=1`, `/data/index.json`, and `/data/teams/3429.json` → **HTTP `200`** with `Cache-Control: private, no-store`.
+- **Database queries verified:** All 4 saved DuckDB queries in `pipeline/queries/` ran cleanly against local `data/tells.duckdb` (`01_coverage.sql`: 39 rows, `02_operator_by_buy.sql`: 48 rows, `03_placeable_hotspots.sql`: 30 rows, `04_trapwire_plausibility.sql`: 4 rows).
+- **GitHub Actions Qodana CI:** Workflow passing (`✓`) on `https://github.com/kabirrajsingh/tells/actions` (`docs/img/qodana-ci.png`).
+- **Desktop screenshots note:** macOS Screen Recording TCC blocked automated `sck_record`/`screencapture` of the open IntelliJ IDEA and JetBrains Air windows (`-3801`), so no IDE screenshots were faked; manual `Cmd+Shift+4` captures can be dropped into `docs/img/` anytime.

@@ -84,7 +84,7 @@ make dev       # http://localhost:3000   (add ?demo=1 to hide non-Cloud9 names &
 make web       # static export in web/out
 ```
 
-**Judge-login hosting (Cloudflare Pages):** deploy `web/out` with `web/functions/_middleware.ts`, and set encrypted env vars `JUDGE_USER` and `JUDGE_PASS` in the Cloudflare Pages dashboard (fails closed with HTTP 401 if unset; `Cache-Control: private, no-store`).
+**Judge-login hosting (Cloudflare Pages — live):** `https://tells-c9.pages.dev/` (deployed from `web/out` with `web/functions/_middleware.ts` and encrypted env vars `JUDGE_USER` / `JUDGE_PASS`; fails closed with HTTP `401` if unset and sets `Cache-Control: private, no-store` on authenticated responses). Judge credentials are shared privately via Devpost testing instructions, never committed to git.
 
 ## Data and licence
 
