@@ -106,10 +106,15 @@ export default function LabelPage() {
     const ch = Math.round((cw * map.h) / map.w);
     const scale = cw / map.w;
     const dpr = window.devicePixelRatio || 1;
-    cv.width = cw * dpr;
-    cv.height = ch * dpr;
+    const targetW = Math.round(cw * dpr);
+    const targetH = Math.round(ch * dpr);
+    if (cv.width !== targetW || cv.height !== targetH) {
+      cv.width = targetW;
+      cv.height = targetH;
+    }
     const ctx = cv.getContext("2d")!;
     ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+    ctx.clearRect(0, 0, cw, ch);
     ctx.imageSmoothingEnabled = false;
     ctx.drawImage(base, 0, 0, cw, ch);
 
@@ -300,8 +305,8 @@ export default function LabelPage() {
       <Link href={demo ? "/?demo=1" : "/"}>← Back to scouting view</Link>
       <h1>Callout Labeller <small>dev tool · export to pipeline/tells/callouts/</small></h1>
       <p className="muted">
-        Click any zone on the map or edit names in the table below to replace auto-generated compass names with real
-        VALORANT callouts (e.g. A Site, A Main, B Garage, Mid Courtyard), then download <code>&lt;map&gt;.json</code>.
+        All 12 maps ship with official VALORANT callouts (pipeline/tells/callouts/*.json). Click any site or zone on the
+        map, or edit names below, to customize them and download <code>&lt;map&gt;.json</code>.
       </p>
 
       {error && <div className="error-banner" role="alert">{error}</div>}

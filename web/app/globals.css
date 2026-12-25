@@ -64,6 +64,11 @@ small { color: var(--text-muted); font-weight: 400; }
 .tag { color: var(--text-secondary); font-size: 13px; }
 .dataset { color: var(--text-muted); font-size: 12px; margin-left: auto; }
 .top-actions { display: flex; align-items: center; gap: 16px; }
+.copy-link-btn {
+  background: var(--surface-2); border: 1px solid var(--line); border-radius: 6px;
+  color: var(--text-primary); padding: 4px 9px; font-size: 12.5px; white-space: nowrap;
+}
+.copy-link-btn:hover { border-color: var(--accent); background: var(--surface-3); }
 .link { font-size: 13px; }
 .toggle { display: flex; align-items: center; gap: 6px; font-size: 13px; color: var(--text-secondary); cursor: pointer; }
 

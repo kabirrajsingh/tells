@@ -312,6 +312,30 @@ function runSuite() {
   assert.equal(edgePlaced[0].y, 12);
   assert.equal(edgePlaced[1].y, ch - 12);
 
+  // 8d. C Plant label near a rectangular static site caption shifts vertically clear of [y - 10, y + 10]
+  const captionObs = [{ x: 400, y: 220, r: 6, hw: 24, hh: 7 }];
+  const placedNearCaption = placeReplayLabels(
+    [
+      {
+        text: "C Plant",
+        x: 391,
+        y: 220,
+        color: "#4fe068",
+        align: "right",
+        font: "700 10px ui-sans-serif, system-ui, sans-serif",
+        priority: 2,
+      },
+    ],
+    captionObs,
+    cw,
+    ch,
+  );
+  assert.equal(placedNearCaption.length, 1);
+  const plantLbl = placedNearCaption[0];
+  assert.ok(plantLbl.y >= 12 && plantLbl.y <= ch - 12, `C Plant y=${plantLbl.y} out of bounds [12, ${ch - 12}]`);
+  const clearsCaptionY = plantLbl.y + plantLbl.h / 2 <= 210 || plantLbl.y - plantLbl.h / 2 >= 230;
+  assert.equal(clearsCaptionY, true, `C Plant y=${plantLbl.y} (h=${plantLbl.h}) still overlaps caption band [210, 230]`);
+
   console.log(
     `OK: demoReplay.test.mjs passed (${clip.events.length} walkable events, 1 cue, 1 plant, deterministic, zero GRID keys, label placement verified)`,
   );

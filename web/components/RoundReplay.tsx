@@ -267,10 +267,13 @@ export default function RoundReplay({ map, clips, title, demoNote, initialT, onC
     const toX = (x: number) => ((x - map.x0) / map.cell) * scale;
     const toY = (y: number) => (map.h - (y - map.y0) / map.cell) * scale;
 
-    // Sites
+    // Sites + static label obstacles
+    const obstacles: ReplayObstacle[] = [];
     map.sites.forEach((s) => {
       const sx = toX(s.x);
       const sy = toY(s.y);
+      obstacles.push({ x: sx, y: sy, r: 14 });
+      obstacles.push({ x: sx, y: sy + 20, r: 6, hw: 24, hh: 7 });
       ctx.beginPath();
       ctx.arc(sx, sy, 12, 0, Math.PI * 2);
       ctx.fillStyle = "rgba(13,17,23,0.65)";
@@ -427,9 +430,8 @@ export default function RoundReplay({ map, clips, title, demoNote, initialT, onC
     }
 
     // Crisp current player tokens on top
-    const playerObstacles: ReplayObstacle[] = [];
     for (const p of lastPosByAgent.values()) {
-      playerObstacles.push({ x: p.x, y: p.y, r: 7 });
+      obstacles.push({ x: p.x, y: p.y, r: 7 });
       const isCueAgent = cueEvt != null && p.side === cueEvt.side && p.agent === cueEvt.agent;
       ctx.beginPath();
       ctx.arc(p.x, p.y, 6, 0, Math.PI * 2);
@@ -446,7 +448,7 @@ export default function RoundReplay({ map, clips, title, demoNote, initialT, onC
     }
 
     // Collision-resolved floating event labels above player tokens (paint highest priority last)
-    const placedLabels = placeReplayLabels(rawLabels, playerObstacles, cw, ch);
+    const placedLabels = placeReplayLabels(rawLabels, obstacles, cw, ch);
     ctx.save();
     ctx.textBaseline = "middle";
     for (let i = placedLabels.length - 1; i >= 0; i--) {

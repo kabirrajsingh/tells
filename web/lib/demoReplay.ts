@@ -21,6 +21,8 @@ export interface ReplayObstacle {
   x: number;
   y: number;
   r: number;
+  hw?: number;
+  hh?: number;
 }
 
 export interface PlacedReplayLabel extends ReplayLabelInput {
@@ -59,17 +61,21 @@ export function placeReplayLabels(
       let overlaps = 0;
 
       for (const obs of obstacles) {
-        const pad = obs.r + 3;
+        const oxHw = obs.hw ?? obs.r;
+        const oxHh = obs.hh ?? obs.r;
+        const padX = oxHw + 3;
+        const padY = oxHh + 3;
         const boxOverlap =
-          left < obs.x + pad &&
-          right > obs.x - pad &&
-          cy - halfH < obs.y + pad &&
-          cy + halfH > obs.y - pad;
+          left < obs.x + padX &&
+          right > obs.x - padX &&
+          cy - halfH < obs.y + padY &&
+          cy + halfH > obs.y - padY;
         const nearAnchor =
+          obs.hw == null &&
           (label.align === "left"
-            ? obs.x >= left - (obs.r + 16) && obs.x <= right + pad
-            : obs.x >= left - pad && obs.x <= right + (obs.r + 16)) &&
-          Math.abs(cy - obs.y) < obs.r + 8;
+            ? obs.x >= left - (oxHw + 16) && obs.x <= right + padX
+            : obs.x >= left - padX && obs.x <= right + (oxHw + 16)) &&
+          Math.abs(cy - obs.y) < oxHh + 8;
         if (boxOverlap || nearAnchor) overlaps++;
       }
 

@@ -13,6 +13,7 @@ import { buildHeat } from "@/lib/heat";
 import { filterTellsBySite, tellLiftPp } from "@/lib/scouting";
 import { ABILITY_COLOURS, ABILITY_SHAPES, HEAT_RGB, KILL_COLOUR, WINDOW_COLOURS } from "@/lib/style";
 import type { Card, DecodedMap, IndexDoc, Side, TeamDoc } from "@/lib/types";
+import { buildUrlSearch, parseUrlState, type CmpChoice, type SideSel, type Tab, type UtilCat } from "@/lib/urlState";
 
 const WINDOWS = [
   { id: "buy", label: "Buy phase", lo: -999, hi: 0 },
@@ -20,9 +21,8 @@ const WINDOWS = [
   { id: "20-40", label: "20–40 s", lo: 20, hi: 40 },
   { id: "40+", label: "40 s +", lo: 40, hi: 999 },
 ];
-type Tab = "utility" | "operator" | "tells" | "predict" | "prep";
-type SideSel = Side | "both";
-type UtilCat = "placeable" | "thrown";
+
+const byTotalRounds = (t: { maps: Record<string, number> }) => Object.values(t.maps).reduce((a, b) => a + b, 0);
 
 export default function Home() {
   const [index, setIndex] = useState<IndexDoc | null>(null);
@@ -50,6 +50,8 @@ export default function Home() {
   const [opShowKills, setOpShowKills] = useState(true);
   const [opShowHeat, setOpShowHeat] = useState(false);
   const [demo, setDemo] = useState(false);
+  const [compareChoice, setCompareChoice] = useState<CmpChoice>(undefined);
+  const [linkStatus, setLinkStatus] = useState<"idle" | "copied" | "error">("idle");
   const [focus, setFocus] = useState<{ zones: number[]; site: number | null } | null>(null);
   const [tellSiteFilter, setTellSiteFilter] = useState<number | null>(null);
   const [activeReplay, setActiveReplay] = useState<{ id: string; title: string; initialT?: number } | null>(null);
@@ -60,66 +62,101 @@ export default function Home() {
   const wantReplayTimeRef = useRef<number | undefined>(undefined);
   const preserveFocusOnceRef = useRef(false);
   const tabRefs = useRef<Partial<Record<Tab, HTMLButtonElement | null>>>({});
+  const linkTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+
+  useEffect(() => {
+    return () => {
+      if (linkTimerRef.current) clearTimeout(linkTimerRef.current);
+    };
+  }, []);
 
   useEffect(() => {
     loadIndex()
       .then((ix) => {
         setIndex(ix);
-        const params = new URLSearchParams(window.location.search);
-        const catP = params.get("cat");
-        const initCat: UtilCat = catP === "thrown" || catP === "placeable" ? catP : "placeable";
-        if (catP === "thrown" || catP === "placeable") setUtilCat(catP);
+        const parsed = parseUrlState(window.location.search);
+        setUtilCat(parsed.utilCat);
         const defAb = new Set<number>();
         ix.placeables.forEach((p, i) => {
-          if (p.category === initCat) defAb.add(i);
+          if (p.category === parsed.utilCat) defAb.add(i);
         });
         setAbilities(defAb);
-        if (params.get("rays") === "1") setShowRays(true);
-        setDemo(params.get("demo") === "1");
-        if (params.get("replay") === "1") wantReplayRef.current = true;
-        const rtRaw = params.get("rt");
-        if (rtRaw != null && rtRaw !== "") {
-          const rtNum = Number(rtRaw);
-          if (Number.isFinite(rtNum)) wantReplayTimeRef.current = rtNum;
-        }
-        const tabP = params.get("tab");
-        const sideP = params.get("side");
-        if (tabP === "utility" || tabP === "operator" || tabP === "tells" || tabP === "predict" || tabP === "prep") {
-          setTab(tabP);
-        }
-        if (tabP === "tells") {
-          setSide("attacker");
-        } else if (sideP === "attacker" || sideP === "defender" || sideP === "both") {
-          setSide(tabP === "operator" && sideP === "both" ? "defender" : sideP);
-        }
-        if (params.get("map")) setMapName(params.get("map"));
-        const want = params.get("team");
+        if (parsed.showRays) setShowRays(true);
+        setDemo(parsed.demo);
+        if (parsed.replay) wantReplayRef.current = true;
+        if (parsed.rt !== undefined) wantReplayTimeRef.current = parsed.rt;
+        if (parsed.tab) setTab(parsed.tab);
+        if (parsed.side) setSide(parsed.side);
+        if (parsed.map) setMapName(parsed.map);
         const opp = ix.teams.filter((t) => t.c9gcOpponent);
-        const byRounds = (t: { maps: Record<string, number> }) => Object.values(t.maps).reduce((a, b) => a + b, 0);
-        const def = [...opp].sort((a, b) => byRounds(b) - byRounds(a))[0] ?? ix.teams[0];
+        const def = [...opp].sort((a, b) => byTotalRounds(b) - byTotalRounds(a))[0] ?? ix.teams[0];
         if (!def) {
           setError("No teams found in web/public/data/index.json.");
           return;
         }
-        setTeamId(want && ix.teams.some((t) => t.id === want) ? want : def.id);
+        setTeamId(parsed.team && ix.teams.some((t) => t.id === parsed.team) ? parsed.team : def.id);
+        setCompareChoice(
+          parsed.cmp === null
+            ? null
+            : parsed.cmp && ix.teams.some((t) => t.id === parsed.cmp)
+              ? parsed.cmp
+              : undefined,
+        );
         setReady(true);
       })
       .catch(() => setError("No data yet. Run the pipeline (see README) to generate web/public/data."));
   }, []);
 
+  const teamRef = useMemo(
+    () => (index && teamId ? index.teams.find((t) => t.id === teamId) ?? null : null),
+    [index, teamId],
+  );
+  const hasC9GC = useMemo(
+    () => (index ? index.teams.some((t) => t.id === "3429") : false),
+    [index],
+  );
+  const prepCompare = useMemo(() => {
+    if (!index || !teamRef) {
+      return { options: [] as IndexDoc["teams"], defaultId: null as string | null };
+    }
+    return teamRef.isC9
+      ? {
+          options: [...index.teams.filter((t) => !t.isC9 && t.c9gcOpponent)]
+            .sort((a, b) => byTotalRounds(b) - byTotalRounds(a))
+            .slice(0, 2),
+          defaultId: null as string | null,
+        }
+      : {
+          options: [...index.teams.filter((t) => t.isC9)].sort((a, b) => {
+            if (a.id === "3429") return -1;
+            if (b.id === "3429") return 1;
+            return byTotalRounds(b) - byTotalRounds(a);
+          }),
+          defaultId: teamRef.c9gcOpponent && hasC9GC ? "3429" : null,
+        };
+  }, [index, teamRef, hasC9GC]);
+  const activeCompareId =
+    compareChoice === undefined
+      ? prepCompare.defaultId
+      : compareChoice === teamId
+        ? null
+        : compareChoice;
+
   useEffect(() => {
     if (!ready || !index || !teamId) return;
-    const params = new URLSearchParams();
-    params.set("team", teamId);
-    if (mapName) params.set("map", mapName);
-    params.set("tab", tab);
-    params.set("side", side);
-    if (tab === "utility" && utilCat === "thrown") params.set("cat", "thrown");
-    if (tab === "utility" && showRays) params.set("rays", "1");
-    if (demo) params.set("demo", "1");
-    const qs = params.toString();
+    const qs = buildUrlSearch({
+      teamId,
+      mapName,
+      tab,
+      side,
+      utilCat,
+      showRays,
+      demo,
+      compareId: activeCompareId,
+      defaultCompareId: prepCompare.defaultId,
+    });
     window.history.replaceState(null, "", qs ? `${window.location.pathname}?${qs}` : window.location.pathname);
-  }, [ready, index, teamId, mapName, tab, side, utilCat, showRays, demo]);
+  }, [ready, index, teamId, mapName, tab, side, utilCat, showRays, demo, activeCompareId, prepCompare.defaultId]);
 
   useEffect(() => {
     if (!teamId) return;
@@ -229,6 +266,23 @@ export default function Home() {
       });
     }
   }, [team, tm, activeMap, tab, mapName, ctx]);
+
+  function selectTeam(nextId: string) {
+    setTeamId(nextId);
+    setCompareChoice(undefined);
+  }
+
+  async function copyCurrentLink() {
+    if (linkTimerRef.current) clearTimeout(linkTimerRef.current);
+    try {
+      if (!navigator.clipboard?.writeText) throw new Error("Clipboard API unavailable");
+      await navigator.clipboard.writeText(window.location.href);
+      setLinkStatus("copied");
+    } catch {
+      setLinkStatus("error");
+    }
+    linkTimerRef.current = setTimeout(() => setLinkStatus("idle"), 2000);
+  }
 
   function selectTab(next: Tab) {
     if (next === "tells") setSide("attacker");
@@ -459,9 +513,8 @@ export default function Home() {
   }, [activeReplay, demo, activeMap, tm]);
 
   if (error) return <main className="empty">{error}</main>;
-  if (!index || !teamId) return <main className="empty">Loading TELLS…</main>;
+  if (!index || !teamId || !teamRef) return <main className="empty">Loading TELLS…</main>;
 
-  const teamRef = index.teams.find((t) => t.id === teamId)!;
   const ev = tm ? tm.evidence[effectiveSide === "both" ? "all" : effectiveSide] : null;
   const cards = tm ? tm.cards.filter((c) => effectiveSide === "both" || c.side === effectiveSide || tab === "predict") : [];
 
@@ -476,24 +529,7 @@ export default function Home() {
     .map((p, i) => ({ p, i }))
     .filter(({ p }) => p.category === utilCat && (agentFilter === "all" || p.agent === agentFilter));
 
-  const hasC9GC = index.teams.some((t) => t.id === "3429");
-  const byTotalRounds = (t: { maps: Record<string, number> }) => Object.values(t.maps).reduce((a, b) => a + b, 0);
   const topOpponent = [...index.teams.filter((t) => t.c9gcOpponent)].sort((a, b) => byTotalRounds(b) - byTotalRounds(a))[0] ?? null;
-  const prepCompare = teamRef.isC9
-    ? {
-        options: [...index.teams.filter((t) => !t.isC9 && t.c9gcOpponent)]
-          .sort((a, b) => byTotalRounds(b) - byTotalRounds(a))
-          .slice(0, 2),
-        defaultId: null as string | null,
-      }
-    : {
-        options: [...index.teams.filter((t) => t.isC9)].sort((a, b) => {
-          if (a.id === "3429") return -1;
-          if (b.id === "3429") return 1;
-          return byTotalRounds(b) - byTotalRounds(a);
-        }),
-        defaultId: teamRef.c9gcOpponent && hasC9GC ? "3429" : null,
-      };
   const catAllChecked = index.placeables
     .map((p, i) => ({ p, i }))
     .filter(({ p }) => p.category === utilCat)
@@ -552,6 +588,14 @@ export default function Home() {
           <label className="toggle" title="Hide non-Cloud9 team and player names (for public video and screenshots)">
             <input type="checkbox" checked={demo} onChange={(e) => setDemo(e.target.checked)} /> Demo names
           </label>
+          <button
+            type="button"
+            className="copy-link-btn"
+            onClick={copyCurrentLink}
+            title="Copy shareable link to the current view"
+          >
+            {linkStatus === "copied" ? "Copied link!" : linkStatus === "error" ? "Copy failed" : "Copy link"}
+          </button>
           <Link href={demo ? "/label?demo=1" : "/label"} className="link">Callouts</Link>
           <Link href={demo ? "/method?demo=1" : "/method"} className="link">How it works</Link>
         </div>
@@ -560,7 +604,7 @@ export default function Home() {
       <aside className="filters no-print">
         <section>
           <h3>Team</h3>
-          <select aria-label="Select team" value={teamId} onChange={(e) => setTeamId(e.target.value)}>
+          <select aria-label="Select team" value={teamId} onChange={(e) => selectTeam(e.target.value)}>
             {groups.map(([label, ts]) =>
               ts.length ? (
                 <optgroup key={label} label={label}>
@@ -580,7 +624,7 @@ export default function Home() {
                   type="button"
                   className={teamId === "3429" ? "quick-pill on" : "quick-pill"}
                   aria-pressed={teamId === "3429"}
-                  onClick={() => setTeamId("3429")}
+                  onClick={() => selectTeam("3429")}
                 >
                   Cloud9 GC
                 </button>
@@ -590,7 +634,7 @@ export default function Home() {
                   type="button"
                   className={teamId === topOpponent.id ? "quick-pill on" : "quick-pill"}
                   aria-pressed={teamId === topOpponent.id}
-                  onClick={() => setTeamId(topOpponent.id)}
+                  onClick={() => selectTeam(topOpponent.id)}
                 >
                   Top Opponent
                 </button>
@@ -858,6 +902,8 @@ export default function Home() {
             compareOptions={prepCompare.options}
             allTeams={index.teams}
             defaultCompareId={prepCompare.defaultId}
+            compareId={activeCompareId}
+            onCompareChange={setCompareChoice}
             onSelectMap={onPrepSelect}
           />
         ) : !tm || !activeMap ? (

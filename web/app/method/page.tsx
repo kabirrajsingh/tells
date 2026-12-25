@@ -319,7 +319,7 @@ export default function Method() {
               {valRows.map((r) => (
                 <tr key={r.id}>
                   <td>{r.label} <small>({r.agent})</small></td>
-                  <td>{r.model === "wall_ray_8m" ? "wall ray (8m)" : "ridge throw CV"}</td>
+                  <td>{r.model === "wall_ray_8m" ? "wall ray (8 m)" : "ridge throw CV"}</td>
                   <td>{r.n.toLocaleString()} <small>({r.games})</small></td>
                   <td><strong>{r.medianErrM.toFixed(2)} m</strong></td>
                   <td>{r.p25ErrM.toFixed(1)}–{r.p75ErrM.toFixed(1)} m</td>

@@ -22,6 +22,8 @@ interface Props {
   compareOptions?: TeamRef[];
   allTeams?: TeamRef[];
   defaultCompareId?: string | null;
+  compareId?: string | null;
+  onCompareChange?: (next: string | null) => void;
   onSelectMap: (map: string, card?: Card) => void;
 }
 
@@ -40,16 +42,32 @@ function edgeClass(edge: EdgeResult | null): string | undefined {
   return undefined;
 }
 
-export default function PrepDossier({ team, ctx, compareOptions, allTeams, defaultCompareId, onSelectMap }: Props) {
+export default function PrepDossier({
+  team,
+  ctx,
+  compareOptions,
+  allTeams,
+  defaultCompareId,
+  compareId,
+  onCompareChange,
+  onSelectMap,
+}: Props) {
   const [sortKey, setSortKey] = useState<SortKey>("rounds");
   const [sortDir, setSortDir] = useState<"desc" | "asc">("desc");
-  const [compareId, setCompareId] = useState<string | null>(defaultCompareId ?? null);
+  const [localCompareId, setLocalCompareId] = useState<string | null>(defaultCompareId ?? null);
   const [compareTeam, setCompareTeam] = useState<TeamDoc | null>(null);
   const [compareLoading, setCompareLoading] = useState(false);
   const [compareError, setCompareError] = useState<string | null>(null);
   const [printDate, setPrintDate] = useState<string>("");
   const [copyStatus, setCopyStatus] = useState<"idle" | "copied" | "error">("idle");
   const copyTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+
+  const isControlled = onCompareChange !== undefined;
+  const activeCompareId = isControlled ? (compareId ?? null) : localCompareId;
+  const setCompareSelection = (next: string | null) => {
+    if (onCompareChange) onCompareChange(next);
+    else setLocalCompareId(next);
+  };
 
   useEffect(() => {
     setPrintDate(new Date().toISOString().slice(0, 10));
@@ -59,11 +77,11 @@ export default function PrepDossier({ team, ctx, compareOptions, allTeams, defau
   }, []);
 
   useEffect(() => {
-    setCompareId(defaultCompareId ?? null);
-  }, [team.id, defaultCompareId]);
+    if (!isControlled) setLocalCompareId(defaultCompareId ?? null);
+  }, [isControlled, team.id, defaultCompareId]);
 
   useEffect(() => {
-    if (!compareId || compareId === team.id) {
+    if (!activeCompareId || activeCompareId === team.id) {
       setCompareTeam(null);
       setCompareLoading(false);
       setCompareError(null);
@@ -74,7 +92,7 @@ export default function PrepDossier({ team, ctx, compareOptions, allTeams, defau
     setCompareTeam(null);
     setCompareLoading(true);
     setCompareError(null);
-    loadTeam(compareId)
+    loadTeam(activeCompareId)
       .then((t) => {
         if (!cancelled) {
           setCompareTeam(t);
@@ -91,7 +109,7 @@ export default function PrepDossier({ team, ctx, compareOptions, allTeams, defau
     return () => {
       cancelled = true;
     };
-  }, [compareId, team.id]);
+  }, [activeCompareId, team.id]);
 
   const activeCompareOptions = useMemo(
     () => (compareOptions ?? []).filter((opt) => opt.id !== team.id),
@@ -184,9 +202,9 @@ export default function PrepDossier({ team, ctx, compareOptions, allTeams, defau
               <span className="muted">Compare vs:</span>
               <button
                 type="button"
-                className={compareId == null ? "chip on" : "chip"}
-                aria-pressed={compareId == null}
-                onClick={() => setCompareId(null)}
+                className={activeCompareId == null ? "chip on" : "chip"}
+                aria-pressed={activeCompareId == null}
+                onClick={() => setCompareSelection(null)}
               >
                 Off
               </button>
@@ -194,9 +212,9 @@ export default function PrepDossier({ team, ctx, compareOptions, allTeams, defau
                 <button
                   type="button"
                   key={opt.id}
-                  className={compareId === opt.id ? "chip on" : "chip"}
-                  aria-pressed={compareId === opt.id}
-                  onClick={() => setCompareId(opt.id)}
+                  className={activeCompareId === opt.id ? "chip on" : "chip"}
+                  aria-pressed={activeCompareId === opt.id}
+                  onClick={() => setCompareSelection(opt.id)}
                 >
                   {teamName(opt, ctx)}
                 </button>
@@ -205,8 +223,8 @@ export default function PrepDossier({ team, ctx, compareOptions, allTeams, defau
                 <select
                   className="prep-compare-select"
                   aria-label="Compare against any team"
-                  value={compareId ?? ""}
-                  onChange={(e) => setCompareId(e.target.value || null)}
+                  value={activeCompareId ?? ""}
+                  onChange={(e) => setCompareSelection(e.target.value || null)}
                 >
                   <option value="">Any team…</option>
                   {selectableAllTeams.map(({ team: t, rds }) => (
