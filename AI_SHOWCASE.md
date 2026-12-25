@@ -225,3 +225,16 @@ A running log of how TELLS is built with AI coding agents and JetBrains tools: p
   4. **Edge-case caption & 6-map grid (`Panels.tsx`, `globals.css`):** Guarded `OperatorPanel` when `op.opRounds < opSum.opRounds` (`<n> Op holds`) and switched desktop `.veto-steps` to `grid-auto-flow: column; grid-auto-columns: minmax(0, 1fr)` so 3–6 map pools stretch evenly with zero blank columns. Total: **`64/64` web tests passing across 10 suites**.
 - **CI & README hero (`.github/workflows/qodana.yml`, `README.md`, `web/README.md`):** Pinned exact `astral-sh/setup-uv@v10.4.2` alongside `actions/checkout@v7` and `actions/setup-node@v7` (targeting zero Node 20 deprecation warnings), embedded `docs/img/prep.png` directly in `README.md`, and refreshed `README.md` callout wording.
 - **Visual QA & screenshots refreshed (`?demo=1`):** Verified 7-map (`Opponent A starts DEF`, `Cloud9 GC starts DEF`), 6-map (`Cloud9 GC vs Cloud9` stretched evenly with zero blank 7th column), and `prep-veto-v12.pdf` page 1. Updated `docs/img/prep.png` and `docs/img/qodana-ci.png`.
+
+### Session 4n · 26 Dec 2026 · Interactive Chrome CDP end-to-end smoke suite & zero-warning CI #18 evidence
+
+**Agent:** Antigravity CLI session (recorded candidly — *not* credited as a JetBrains Air run; `pipeline/` and `web/` source files untouched — zero runtime defects found).
+- **Live headless Chrome CDP smoke suite (`smoke_cdp.mjs`, scratch dir outside repo, zero external deps):** Served `web/out` locally and connected over Node 26 native `WebSocket` CDP across **10 views** (`/?demo=1`, `?tab=utility&zone=8`, `?cat=thrown&rays=1`, `?tab=operator`, `?tab=tells&team=3429&map=lotus&replay=1&rt=31`, `?tab=predict&team=3429&map=lotus`, `?tab=prep`, `?tab=prep&veto=auto`, `/method?demo=1`, `/label?demo=1`) plus **6 interactive/resilience flows**:
+  1. Single-click `Undo` on `Auto-suggest BO3` clears both `Ban 2` and `Decider` (`7 → 5` filled).
+  2. `Series maps` drill-down (`Map 1 Abyss`) jumps to `utility`, `map=abyss`, with no stale focus.
+  3. Click-Zone `C Cubby` renders `C Cubby WR impact` + `?zone=8`; switching to `Operator profile` clears both.
+  4. `Watch 2D demo replay` locks `document.body.style.overflow = "hidden"`; `Escape` closes and restores `""`.
+  5. Invalid `?veto=bogus,lotus,lotus` reconciles cleanly to `veto=lotus`.
+  6. Invalid `?map=nonexistent` falls back cleanly with `0` HTTP 404s.
+- **Result:** `TOTAL_FAILURES=0` — **0** console errors, **0** React warnings/hydration issues, **0** HTTP 4xx/404s, **0** `?demo=1` opponent-name leaks across all 10 views.
+- **CI evidence refreshed:** Updated `docs/img/qodana-ci.png` capturing green **Qodana #18 (`3cccca9`, `1m 13s`)** — **0** Node 20 deprecation warnings across `actions/checkout@v7`, `actions/setup-node@v7`, `astral-sh/setup-uv@v10.4.2`, and `JetBrains/qodana-action@v2026.3.1`.
