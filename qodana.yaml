@@ -1,5 +1,8 @@
 # Qodana (JetBrains static analysis) for the TELLS Python pipeline.
-# Runs in CI (.github/workflows/qodana.yml) and locally from the IDE (Tools > Qodana).
+# Note: jetbrains/qodana-js requires an Ultimate/Ultimate Plus license, so we use
+# qodana-python-community here and run strict TypeScript + Next.js build checks
+# for web/ in the web-checks CI job (.github/workflows/qodana.yml).
+# Runs in CI and locally from the IDE (Tools > Qodana) or Docker (--save-report).
 version: "1.0"
 linter: jetbrains/qodana-python-community:2026.3
 profile:

@@ -163,6 +163,10 @@ table.mini tr.on td { color: #fff; background: var(--surface-2); }
 .replay-btn { font-size: 11px; color: #ffe59e; background: rgba(240, 179, 50, 0.14); border: 1px solid rgba(240, 179, 50, 0.45); border-radius: 999px; padding: 2px 8px; }
 .replay-btn:hover { background: rgba(240, 179, 50, 0.25); }
 .replay-locked { font-size: 10.5px; color: var(--text-muted); border: 1px dashed var(--line); border-radius: 999px; padding: 2px 8px; }
+.replay-note { font-size: 10.5px; color: var(--text-muted); }
+.tell-replay-row { display: flex; align-items: center; gap: 6px; margin: 2px 0 4px 2px; }
+.replay-title-row { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+.demo-badge { font-size: 11px; color: #f0cf86; background: rgba(210, 142, 5, 0.16); border: 1px solid rgba(210, 142, 5, 0.45); border-radius: 999px; padding: 2px 9px; font-weight: 500; }
 .tell-item { margin-bottom: 6px; }
 .tell-item .replay-btn, .tell-item .replay-locked { display: inline-block; margin: 2px 0 4px 2px; }
 .card.t-tell { border-left-color: var(--accent-2); }

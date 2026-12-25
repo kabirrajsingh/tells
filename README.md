@@ -12,7 +12,7 @@
 |---|---|
 | **Utility placement (8 Sentinel + 7 Thrown)** | Where do Cypher *Trapwire* & *Spycam*, Killjoy *Alarm bot*, *Turret* & *Nanoswarm*, Vyse *Shear* & *Razorvine*, and Chamber *Trademark* land — plus 7 damage-validated thrown/stall abilities (*Snake Bite, Incendiary, Hot Hands, Paint Shells, FRAG/ment, Mosh Pit, Shock Bolt*)? Filter by **category, agent, ability, side, patch, composition, player, and round time**, with smooth **map zoom & pan**. |
 | **Operator profile** | Buy share by team buy (eco/half/full), holders, 0–20 s vs 20–40 s first sightings, aggressive vs passive split, opening duels, and kill map. |
-| **Tells & 2D Round Replay** | Early cues that predict the plant site (*"Cloud9 GC's Omen uses dark cover from C Door in the first 15 s → C Site 93% (13/14; usually 41%) — Held 88% later (7/8)"*), with Wilson lower-bound ranking, chronological backtest chips, and **event-based 2D replay clips** behind the judge login. |
+| **Tells & 2D Round Replay** | Early cues that predict the plant site (*"Cloud9 GC's Omen uses dark cover from C Door in the first 15 s → C Site 93% (13/14; usually 41%) — Held 88% later (7/8)"*), with Wilson lower-bound ranking, chronological backtest chips, **event-based 2D replay clips** behind the judge login, and a **synthetic 2D demo preview** in `?demo=1` (zero raw GRID data). |
 | **Predictability / Self-scout** | The **Predictability Index** (0–100, Miller–Madow entropy) per map and side with percentiles across all team-map profiles. Empirical check: least-predictable attacking quartiles win **55.5%** vs **50.8%** for the most predictable (**+4.7 pp**). |
 | **Match Prep Dossier (PDF / Print)** | Full opponent map-pool table (rounds, ATK/DEF win rates, PI scores) + top 3 highest-evidence cards per map (including **Anti-strat** cards showing attacker win rate hitting vs avoiding a trapped site + top clearing utility), with 1-click **Export Match Prep (PDF / Print)**. |
 | **Callout Labeller (`/label`)** | Dev-only tool to rename auto-generated compass zones on all 12 maps to real VALORANT callouts and export `pipeline/tells/callouts/<map>.json`. |
@@ -54,7 +54,7 @@
 | Filters (opponent, map, player, agent, side, ability, patch, composition, time) | **All 9/9 filters live** — opponent, map, side, category, agent, ability, player, patch, team composition, and round-time window | ✅ |
 | Anti-strat suggestions & Cloud9 self-scouting | **Anti-strat cards** (hit vs avoid WR + top clearing utility), **Self-scout tab & cards** for C9 GC / C9, Predictability Index | ✅ |
 | Data-backed tactical insight for Cloud9 | e.g., C9 GC's Omen early smoke from **C Door** predicts a **C Site** plant (**13/14, 93%**) — **held 7/8 (88%) in later matches** | ✅ |
-| 2D round playback & judge login | Event-based **2D Tell Round Replay** (`RoundReplay.tsx`), strictly gated off in `?demo=1`; Cloudflare Pages Basic Auth middleware (`web/functions/_middleware.ts`) | ✅ (deploy config ready) |
+| 2D round playback & judge login | Event-based **2D Tell Round Replay** (`RoundReplay.tsx`), strictly gated behind Cloudflare Pages Basic Auth middleware (`web/functions/_middleware.ts`); `?demo=1` plays a **100%-synthetic demo preview** interpolated from public aggregate map coordinates | ✅ |
 
 ## Architecture
 
@@ -79,7 +79,7 @@ Stack: Python 3.14, DuckDB, NumPy, PyArrow · Next.js 16, React 19, TypeScript, 
 git clone https://github.com/cloud9esports/stl-hackathon-2026-grid-starter.git ../stl-hackathon-2026-grid-starter
 make setup     # Python venv + npm install
 make data      # ingest → prepare → analyze (260,661 landings, 160 teams, 12 maps)
-make test      # 12 synthetic unit tests (no GRID data used)
+make test      # 13 synthetic unit tests (no GRID data used)
 make dev       # http://localhost:3000   (add ?demo=1 to hide non-Cloud9 names & replays)
 make web       # static export in web/out
 ```
@@ -99,7 +99,7 @@ make web       # static export in web/out
 | **IntelliJ IDEA Ultimate** | Unified Python + TypeScript workspace & shared run configs | [`.idea/`](.idea), [`.run/`](.run) |
 | **Database tools** (DataGrip engine) | Exploring `data/tells.duckdb` with saved scouting queries | [`pipeline/queries/`](pipeline/queries) |
 | **Junie** | Project guidelines enforcing data licence & evidence rules | [`.junie/guidelines.md`](.junie/guidelines.md) |
-| **JetBrains Air** | Agent sessions + workflow screenshots (next sprint) | [AI_SHOWCASE.md](AI_SHOWCASE.md), `.air/` |
+| **JetBrains Air** | Installed locally (`/Applications/Air.app`); workflow log & optional IDE session capture | [AI_SHOWCASE.md](AI_SHOWCASE.md) |
 | **Qodana** | Static analysis in CI + pytest + data-safety gate | [`qodana.yaml`](qodana.yaml), [`.github/workflows/qodana.yml`](.github/workflows/qodana.yml) |
 
 See [AI_SHOWCASE.md](AI_SHOWCASE.md) for the honest session-by-session log.

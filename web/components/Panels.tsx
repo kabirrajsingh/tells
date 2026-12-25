@@ -63,19 +63,25 @@ export function Cards({
                   Held {Math.round(c.backtest.rate * 100)}% later · {c.backtest.k}/{c.backtest.n}
                 </span>
               )}
-              {c.replayId && (
+              {c.replayId && onReplay && (
                 demo ? (
-                  <span className="replay-locked" title="Per-round 2D replays stay behind the judge login per GRID licence">
-                    Replay: judge login
-                  </span>
-                ) : onReplay ? (
+                  <>
+                    <button
+                      className="replay-btn"
+                      onClick={() => onReplay(c.replayId!, fillText(c.text, team, mapName, ctx))}
+                    >
+                      Watch 2D demo replay
+                    </button>
+                    <span className="replay-note">synthetic preview</span>
+                  </>
+                ) : (
                   <button
                     className="replay-btn"
                     onClick={() => onReplay(c.replayId!, fillText(c.text, team, mapName, ctx))}
                   >
                     Watch 2D replay
                   </button>
-                ) : null
+                )
               )}
             </div>
           )}
@@ -189,14 +195,19 @@ export function TellsPanel({
         <div key={i} className="tell-item">
           <KBar k={tl.k} n={tl.n} label={fillText(tl.text, team, mapName, ctx)}
             onClick={() => onFocus({ zones: [tl.zone], site: tl.site })} />
-          {tl.replayId && (
+          {tl.replayId && onReplay && (
             demo ? (
-              <span className="replay-locked">2D replay behind judge login</span>
-            ) : onReplay ? (
+              <div className="tell-replay-row">
+                <button className="replay-btn" onClick={() => onReplay(tl.replayId!, fillText(tl.text, team, mapName, ctx))}>
+                  Watch 2D demo replay
+                </button>
+                <span className="replay-note">synthetic preview</span>
+              </div>
+            ) : (
               <button className="replay-btn" onClick={() => onReplay(tl.replayId!, fillText(tl.text, team, mapName, ctx))}>
                 Watch 2D replay
               </button>
-            ) : null
+            )
           )}
         </div>
       ))}

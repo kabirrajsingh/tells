@@ -8,13 +8,14 @@ interface Props {
   map: DecodedMap;
   clips: ReplayClip[];
   title: string;
+  demoNote?: string;
   onClose: () => void;
 }
 
 const MIN_T = -3;
 const MAX_T = 65;
 
-export default function RoundReplay({ map, clips, title, onClose }: Props) {
+export default function RoundReplay({ map, clips, title, demoNote, onClose }: Props) {
   const [clipIdx, setClipIdx] = useState(0);
   const [t, setT] = useState(MIN_T);
   const [playing, setPlaying] = useState(true);
@@ -189,7 +190,13 @@ export default function RoundReplay({ map, clips, title, onClose }: Props) {
       <div className="modal replay-modal" onClick={(e) => e.stopPropagation()}>
         <div className="modal-head">
           <div>
-            <h3>2D Round Replay <small>event-based · judge login only</small></h3>
+            <div className="replay-title-row">
+              <h3 style={{ margin: 0 }}>
+                2D Round Replay{" "}
+                <small>{demoNote ? "synthetic preview" : "event-based · judge login only"}</small>
+              </h3>
+              {demoNote && <span className="demo-badge">{demoNote}</span>}
+            </div>
             <p className="muted" style={{ margin: "2px 0 0", fontSize: 12.5 }}>{title}</p>
           </div>
           <button className="btn-close" onClick={onClose} aria-label="Close replay">✕</button>

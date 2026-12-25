@@ -48,3 +48,7 @@ stl-hackathon-2026-grid-starter/
 # Derived data written by the TELLS pipeline (never commit)
 data/
 web/public/data/
+
+# Local tooling / reports
+web/.wrangler/
+.qodana-report/

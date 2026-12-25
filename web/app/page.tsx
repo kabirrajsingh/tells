@@ -7,6 +7,7 @@ import { Cards, OperatorPanel, PredictPanel, TellsPanel, UtilityPanel } from "@/
 import PrepDossier from "@/components/PrepDossier";
 import RoundReplay from "@/components/RoundReplay";
 import { loadIndex, loadMap, loadTeam } from "@/lib/data";
+import { buildSyntheticDemoReplay } from "@/lib/demoReplay";
 import { agentTitle, fillText, mapTitle, type NameCtx, pct, teamAliases, teamName } from "@/lib/format";
 import { buildHeat } from "@/lib/heat";
 import { ABILITY_COLOURS, ABILITY_SHAPES, HEAT_RGB, KILL_COLOUR, WINDOW_COLOURS } from "@/lib/style";
@@ -232,13 +233,22 @@ export default function Home() {
     else setTab("utility");
   }
 
+  const activeReplayClips = useMemo(() => {
+    if (!activeReplay || !tm || !map) return null;
+    if (!demo) return tm.tells.replays?.[activeReplay.id] ?? null;
+    const matched = tm.tells.tells?.find((tl) => tl.replayId === activeReplay.id) ?? tm.tells.tells?.[0];
+    const spec = matched
+      ? { agent: matched.agent, ability: matched.ability, zone: matched.zone, site: matched.site }
+      : { agent: "omen", ability: "dark cover", zone: 0, site: 0 };
+    return buildSyntheticDemoReplay(map, spec);
+  }, [activeReplay, demo, map, tm]);
+
   if (error) return <main className="empty">{error}</main>;
   if (!index || !teamId) return <main className="empty">Loading TELLS…</main>;
 
   const teamRef = index.teams.find((t) => t.id === teamId)!;
   const ev = tm ? tm.evidence[side === "both" ? "all" : side] : null;
   const cards = tm ? tm.cards.filter((c) => side === "both" || c.side === side || tab === "predict") : [];
-  const replayClips = activeReplay && tm?.tells.replays ? tm.tells.replays[activeReplay.id] : null;
 
   const groups: [string, typeof index.teams][] = [
     ["Cloud9 (self-scout)", index.teams.filter((t) => t.isC9)],
@@ -507,11 +517,12 @@ export default function Home() {
         </aside>
       )}
 
-      {!demo && replayClips && map && activeReplay && (
+      {activeReplayClips && map && activeReplay && (
         <RoundReplay
           map={map}
-          clips={replayClips}
+          clips={activeReplayClips}
           title={activeReplay.title}
+          demoNote={demo ? "Synthetic demo preview · judge login unlocks real match replays" : undefined}
           onClose={() => setActiveReplay(null)}
         />
       )}
