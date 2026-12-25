@@ -30,4 +30,4 @@ test:             ## unit tests (synthetic maps, no GRID data)
 	cd pipeline && ../$(PY) -m pytest -q tests
 
 check-data-safety: ## must print nothing but OK: no licensed data may ever be committed
-	@! git ls-files | grep -Ei '\.(zst|jsonl|parquet|sqlite|duckdb)$$|stl-hackathon-2026-grid-starter|^data/|^web/public/data/' && echo "OK: no data files tracked"
+	@! git ls-files | grep -Ei '\.(zst|jsonl|parquet|sqlite|duckdb)$$|stl-hackathon-2026-grid-starter|^data/|^web/public/data/|^web/out/' && echo "OK: no data files tracked"

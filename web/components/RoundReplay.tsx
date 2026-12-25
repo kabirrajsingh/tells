@@ -16,6 +16,39 @@ interface Props {
 const MIN_T = -3;
 const MAX_T = 65;
 
+function clipEndT(clip: ReplayClip | undefined): number {
+  if (!clip?.events.length) return MAX_T;
+  return Math.min(MAX_T, Math.max(25, Math.ceil(clip.events[clip.events.length - 1].t + 3)));
+}
+
+function formatCueText(agent: string, label: string): string {
+  const trimmedLabel = label.trim();
+  const title = agent ? agentTitle(agent) : "";
+  if (!title) return trimmedLabel;
+  const lowerLabel = trimmedLabel.toLowerCase();
+  const lowerAgent = agent.trim().toLowerCase();
+  const lowerTitle = title.toLowerCase();
+  if (lowerLabel === lowerAgent || lowerLabel === lowerTitle) return title;
+  if (lowerLabel.startsWith(`${lowerAgent} `)) {
+    const rest = trimmedLabel.slice(lowerAgent.length).trim();
+    return rest ? `${title} ${rest}` : title;
+  }
+  if (lowerLabel.startsWith(`${lowerTitle} `)) {
+    const rest = trimmedLabel.slice(lowerTitle.length).trim();
+    return rest ? `${title} ${rest}` : title;
+  }
+  return trimmedLabel ? `${title} ${trimmedLabel}` : title;
+}
+
+function formatPlantCanvasLabel(label: string): string {
+  const clean = label.trim().replace(/(?:\s+(?:site|plant))+$/i, "").trim();
+  return clean ? `${clean} Plant` : "Plant";
+}
+
+function stripPlantSuffix(label: string): string {
+  return label.trim().replace(/\s+plant$/i, "").trim();
+}
+
 function drawHaloText(
   ctx: CanvasRenderingContext2D,
   text: string,
@@ -37,10 +70,17 @@ function drawHaloText(
 
 export default function RoundReplay({ map, clips, title, demoNote, initialT, onClose }: Props) {
   const [clipIdx, setClipIdx] = useState(0);
-  const [t, setT] = useState(() =>
-    initialT != null && Number.isFinite(initialT) ? Math.min(MAX_T, Math.max(MIN_T, initialT)) : MIN_T,
-  );
-  const [playing, setPlaying] = useState(() => initialT == null);
+  const [t, setT] = useState(() => {
+    const firstEnd = clipEndT(clips[0]);
+    return initialT != null && Number.isFinite(initialT) ? Math.min(firstEnd, Math.max(MIN_T, initialT)) : MIN_T;
+  });
+  const [playing, setPlaying] = useState(() => {
+    if (initialT != null) return false;
+    if (typeof window !== "undefined" && typeof window.matchMedia === "function") {
+      return !window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+    }
+    return true;
+  });
   const [speed, setSpeed] = useState<number>(1);
   const canvasRef = useRef<HTMLCanvasElement>(null);
   const modalRef = useRef<HTMLDivElement>(null);
@@ -49,12 +89,39 @@ export default function RoundReplay({ map, clips, title, demoNote, initialT, onC
   onCloseRef.current = onClose;
 
   const clip = clips[clipIdx] ?? clips[0];
-  const endT = useMemo(() => {
-    if (!clip?.events.length) return MAX_T;
-    return Math.min(MAX_T, Math.max(25, Math.ceil(clip.events[clip.events.length - 1].t + 3)));
-  }, [clip]);
+  const hasClip = Boolean(clip);
+  const endT = useMemo(() => clipEndT(clip), [clip]);
   const endTRef = useRef(endT);
   endTRef.current = endT;
+  const tRef = useRef(t);
+  tRef.current = t;
+  const playingRef = useRef(playing);
+  playingRef.current = playing;
+
+  const togglePlay = () => {
+    if (playingRef.current) {
+      playingRef.current = false;
+      setPlaying(false);
+    } else {
+      if (tRef.current >= endTRef.current - 0.05) {
+        tRef.current = MIN_T;
+        setT(MIN_T);
+      }
+      playingRef.current = true;
+      setPlaying(true);
+    }
+  };
+  const togglePlayRef = useRef(togglePlay);
+  togglePlayRef.current = togglePlay;
+
+  useEffect(() => {
+    if (!hasClip) return;
+    const prevOverflow = document.body.style.overflow;
+    document.body.style.overflow = "hidden";
+    return () => {
+      document.body.style.overflow = prevOverflow;
+    };
+  }, [hasClip]);
 
   useEffect(() => {
     const prev = document.activeElement instanceof HTMLElement ? document.activeElement : null;
@@ -101,7 +168,7 @@ export default function RoundReplay({ map, clips, title, demoNote, initialT, onC
         const tag = (e.target as HTMLElement | null)?.tagName;
         if (tag === "BUTTON" || tag === "INPUT" || tag === "SELECT" || tag === "TEXTAREA" || tag === "A") return;
         e.preventDefault();
-        setPlaying((p) => !p);
+        togglePlayRef.current();
       }
     };
     window.addEventListener("keydown", onKeyDown);
@@ -154,7 +221,15 @@ export default function RoundReplay({ map, clips, title, demoNote, initialT, onC
       for (let gx = 0; gx < w; gx++) {
         const i = gy * w + gx;
         if (!maskArr[i]) continue;
-        const edge = !maskArr[i - 1] || !maskArr[i + 1] || !maskArr[i - w] || !maskArr[i + w];
+        const edge =
+          gx === 0 ||
+          gx === w - 1 ||
+          gy === 0 ||
+          gy === h - 1 ||
+          !maskArr[i - 1] ||
+          !maskArr[i + 1] ||
+          !maskArr[i - w] ||
+          !maskArr[i + w];
         const o = ((h - 1 - gy) * w + gx) * 4;
         img.data[o] = edge ? 140 : 32;
         img.data[o + 1] = edge ? 156 : 40;
@@ -173,8 +248,12 @@ export default function RoundReplay({ map, clips, title, demoNote, initialT, onC
     const ch = Math.round((cw * map.h) / map.w);
     const scale = cw / map.w;
     const dpr = window.devicePixelRatio || 1;
-    cv.width = cw * dpr;
-    cv.height = ch * dpr;
+    const targetW = Math.round(cw * dpr);
+    const targetH = Math.round(ch * dpr);
+    if (cv.width !== targetW || cv.height !== targetH) {
+      cv.width = targetW;
+      cv.height = targetH;
+    }
 
     const ctx = cv.getContext("2d")!;
     ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
@@ -277,7 +356,7 @@ export default function RoundReplay({ map, clips, title, demoNote, initialT, onC
         ctx.fill();
         ctx.font = "600 10px ui-sans-serif, system-ui, sans-serif";
         const flip = x > cw * 0.62;
-        drawHaloText(ctx, `TELL CUE: ${e.label}`, flip ? x - 9 : x + 9, y - 6, "#ffe59e", flip ? "right" : "left");
+        drawHaloText(ctx, `TELL CUE: ${formatCueText(e.agent, e.label)}`, flip ? x - 9 : x + 9, y - 6, "#ffe59e", flip ? "right" : "left");
       } else if (e.kind === "plant") {
         const pr = 10 + Math.min(20, age * 3);
         ctx.beginPath();
@@ -291,7 +370,7 @@ export default function RoundReplay({ map, clips, title, demoNote, initialT, onC
         ctx.fill();
         ctx.font = "700 10px ui-sans-serif, system-ui, sans-serif";
         const flip = x > cw * 0.62;
-        drawHaloText(ctx, e.label, flip ? x - 9 : x + 9, y + 3, "#4fe068", flip ? "right" : "left");
+        drawHaloText(ctx, formatPlantCanvasLabel(e.label), flip ? x - 9 : x + 9, y + 3, "#4fe068", flip ? "right" : "left");
       } else if (e.kind === "kill") {
         ctx.strokeStyle = "#00d4aa";
         ctx.lineWidth = 2;
@@ -426,15 +505,23 @@ export default function RoundReplay({ map, clips, title, demoNote, initialT, onC
           <div className="replay-feed">
             <h4>Event feed <small>t = {t >= 0 ? `+${t.toFixed(1)}` : t.toFixed(1)} s</small></h4>
             {recentFeed.length === 0 && <p className="muted" style={{ fontSize: 12 }}>Waiting for cues…</p>}
-            {recentFeed.map((e, i) => (
-              <div key={i} className={`feed-row k-${e.kind}`}>
-                <span className="feed-t">{e.t.toFixed(1)}s</span>
-                <span>
-                  {e.kind === "cue" ? "TELL " : e.kind === "plant" ? "PLANT " : e.kind === "kill" ? "KILL " : ""}
-                  {e.agent ? `${agentTitle(e.agent)} ` : ""}{e.label}
-                </span>
-              </div>
-            ))}
+            {recentFeed.map((e, i) => {
+              let text: string;
+              if (e.kind === "cue") {
+                text = `TELL ${formatCueText(e.agent, e.label)}`;
+              } else if (e.kind === "plant") {
+                const clean = stripPlantSuffix(e.label);
+                text = `PLANT ${e.agent ? `${agentTitle(e.agent)}` : ""}${clean ? `${e.agent ? " " : ""}${clean}` : ""}`;
+              } else {
+                text = `${e.kind === "kill" ? "KILL " : ""}${e.agent ? `${agentTitle(e.agent)} ` : ""}${e.label}`;
+              }
+              return (
+                <div key={i} className={`feed-row k-${e.kind}`}>
+                  <span className="feed-t">{e.t.toFixed(1)}s</span>
+                  <span>{text}</span>
+                </div>
+              );
+            })}
           </div>
         </div>
 
@@ -468,7 +555,7 @@ export default function RoundReplay({ map, clips, title, demoNote, initialT, onC
         )}
 
         <div className="replay-controls">
-          <button type="button" className="btn" onClick={() => setPlaying((p) => !p)}>
+          <button type="button" className="btn" onClick={togglePlay}>
             {playing ? "Pause" : "Play"}
           </button>
           <button type="button" className="btn" onClick={() => { setT(MIN_T); setPlaying(true); }}>

@@ -148,20 +148,39 @@ function runSuite() {
   assert.equal(plants.length, 1, `expected exactly 1 plant event, got ${plants.length}`);
   assert.equal(cues[0].agent, "omen");
   assert.equal(cues[0].side, 0);
-  assert.equal(cues[0].label, "omen dark cover");
+  assert.equal(cues[0].label, "dark cover");
   assert.equal(plants[0].side, 0);
-  assert.ok(plants[0].label.includes("A"), `expected plant label to include site A, got ${plants[0].label}`);
+  assert.equal(plants[0].label, "A Site");
+
+  // Support pool uses normalized "kay/o" key (never "kayo")
+  const omenAtkAgents = new Set(clip.events.filter((e) => e.kind === "pos" && e.side === 0).map((e) => e.agent));
+  assert.ok(omenAtkAgents.has("kay/o"), `expected kay/o in support roster, got ${[...omenAtkAgents].join(",")}`);
+  assert.ok(!omenAtkAgents.has("kayo"), "support roster must not contain legacy 'kayo' key");
+
+  // Outer attackers remain clearly separated (>= 80 cm) at t = 15 while staying walkable
+  const atkAt15 = clip.events.filter((e) => e.kind === "pos" && e.side === 0 && e.t === 15);
+  assert.equal(atkAt15.length, 5, `expected 5 attacker positions at t=15, got ${atkAt15.length}`);
+  let maxAtkSep = 0;
+  for (let i = 0; i < atkAt15.length; i++) {
+    assertWalkable(map, atkAt15[i], `atk@15[${i}] (${atkAt15[i].agent})`);
+    for (let j = i + 1; j < atkAt15.length; j++) {
+      const d = Math.hypot(atkAt15[i].x - atkAt15[j].x, atkAt15[i].y - atkAt15[j].y);
+      if (d > maxAtkSep) maxAtkSep = d;
+    }
+  }
+  assert.ok(maxAtkSep >= 80, `expected outer attackers separated by >= 80 cm at t=15, got ${maxAtkSep.toFixed(1)} cm`);
 
   // Includes supporting tactical layers (positions, utility casts, kills)
   assert.ok(clip.events.some((e) => e.kind === "pos"), "expected pos events");
   assert.ok(clip.events.some((e) => e.kind === "cast"), "expected cast events");
   assert.ok(clip.events.some((e) => e.kind === "kill"), "expected kill events");
 
-  // 6. Cue agents that previously collided with the fixed attacker roster (jett, sova, uppercase Jett)
+  // 6. Cue agents that previously collided with the fixed attacker roster (jett, sova, uppercase Jett) + hyphenated ability
   const cueCases = [
-    { agent: "jett", ability: "tailwind", expectedCueAgent: "jett", expectedLabel: "jett tailwind" },
-    { agent: "sova", ability: "recon bolt", expectedCueAgent: "sova", expectedLabel: "sova recon bolt" },
-    { agent: "Jett", ability: "cloudburst", expectedCueAgent: "jett", expectedLabel: "jett cloudburst" },
+    { agent: "jett", ability: "tailwind", expectedCueAgent: "jett", expectedLabel: "tailwind" },
+    { agent: "sova", ability: "recon-bolt", expectedCueAgent: "sova", expectedLabel: "recon bolt" },
+    { agent: "Jett", ability: "cloudburst", expectedCueAgent: "jett", expectedLabel: "cloudburst" },
+    { agent: "omen", ability: "dark-cover", expectedCueAgent: "omen", expectedLabel: "dark cover" },
   ];
   for (const tc of cueCases) {
     const tcClips = buildSyntheticDemoReplay(map, { agent: tc.agent, ability: tc.ability, zone: 0, site: 0 });

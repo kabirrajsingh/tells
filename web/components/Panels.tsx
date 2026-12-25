@@ -26,13 +26,14 @@ export function KBar({
   active?: boolean;
 }) {
   const p = n ? k / n : 0;
+  const fillWidth = k <= 0 || n <= 0 ? 0 : Math.min(100, Math.max(p * 100, 1.5));
   const markerLeft = marker != null ? Math.max(0, Math.min(100, marker * 100)) : null;
   const body = (
     <>
       {label && <div className="kbar-label">{label}</div>}
       <div className="kbar-row">
         <div className="kbar-track">
-          <div className="kbar-fill" style={{ width: `${Math.max(p * 100, 1.5)}%` }} />
+          <div className="kbar-fill" style={{ width: `${fillWidth}%` }} />
           {markerLeft != null && (
             <div
               className="kbar-marker"
@@ -148,7 +149,10 @@ export function Cards({
         </div>
       )}
       <div className="card-list">
-        {shown.slice(0, 16).map((c, i) => (
+        {shown.slice(0, 16).map((c, i) => {
+        const rawBar = c.type === "predictability" && c.pi != null ? c.pi * 100 : c.n ? (100 * c.k) / c.n : 0;
+        const barW = Math.max(0, Math.min(100, rawBar));
+        return (
         <div key={i} className={`card t-${c.type}`}>
           <button type="button" className="card-body-btn" onClick={() => onPick(c)}>
             <div className="card-head">
@@ -157,7 +161,7 @@ export function Cards({
             </div>
             <p>{fillText(c.text, team, mapName, ctx)}</p>
             <div className="card-ev">
-              <div className="kbar-track"><div className="kbar-fill" style={{ width: `${c.n ? (100 * c.k) / c.n : 0}%` }} /></div>
+              <div className="kbar-track"><div className="kbar-fill" style={{ width: `${barW}%` }} /></div>
               <span>n={c.n}{c.type !== "predictability" ? ` · ${c.k}/${c.n}` : " rounds"}</span>
             </div>
           </button>
@@ -193,19 +197,22 @@ export function Cards({
             </div>
           )}
         </div>
-      ))}
+        );
+      })}
       </div>
     </>
   );
 }
 
 export function UtilityPanel({
-  index, placements, map, evidence, activeZones, onZone,
+  index, placements, map, evidence, demo = false, outcomeFilter = "all", activeZones, onZone,
 }: {
   index: IndexDoc;
   placements: PlacementRow[];
   map: DecodedMap;
   evidence: Evidence | null;
+  demo?: boolean;
+  outcomeFilter?: "all" | "won" | "lost";
   activeZones?: number[];
   onZone: (z: number) => void;
 }) {
@@ -222,13 +229,25 @@ export function UtilityPanel({
   }
   const overallWins = [...overallRounds.values()].filter((w) => w === 1).length;
   const zones = [...byZone.entries()].sort((a, b) => b[1].size - a[1].size).slice(0, 8);
-  const n = evidence?.rounds ?? overallRounds.size;
+  const n = evidence
+    ? outcomeFilter === "won" && evidence.wins != null
+      ? evidence.wins
+      : outcomeFilter === "lost" && evidence.wins != null
+        ? Math.max(0, evidence.rounds - evidence.wins)
+        : evidence.rounds
+    : overallRounds.size;
   const abilities = summarizeUtilityByAbility(placements, index.placeables);
   const timing = summarizeUtilityTiming(placements);
   const totalPlacements = placements.length;
+  const whereSub =
+    outcomeFilter === "won"
+      ? "won rounds with ≥1 landing"
+      : outcomeFilter === "lost"
+        ? "lost rounds with ≥1 landing"
+        : "rounds with ≥1 landing in the zone";
   return (
     <div>
-      <h4>Where it lands <small>rounds with ≥1 landing in the zone</small></h4>
+      <h4>Where it lands <small>{whereSub}</small></h4>
       {overallRounds.size > 0 && (
         <p className="muted" style={{ fontSize: 12, margin: "-2px 0 8px", fontVariantNumeric: "tabular-nums" }}>
           Filtered sample: {pct(overallWins, overallRounds.size)} WR ({overallWins}/{overallRounds.size} rounds)
@@ -255,19 +274,23 @@ export function UtilityPanel({
           />
         );
       })}
-      <h4>By ability</h4>
-      <ul className="plain">
-        {abilities.map((a) => {
-          const kindLabel = a.kind === "thrown" ? "throw model" : a.kind === "wall" ? "wall ray" : "floor ray";
-          return (
-            <li key={a.id}>
-              {a.label} ({a.agent}): <b>{a.casts}</b>
-              {a.rounds >= 3 ? <span className="ab-wr">{pct(a.wins, a.rounds)} WR ({a.wins}/{a.rounds})</span> : null}{" "}
-              <small>{kindLabel}</small>
-            </li>
-          );
-        })}
-      </ul>
+      {abilities.length > 0 && (
+        <>
+          <h4>By ability</h4>
+          <ul className="plain">
+            {abilities.map((a) => {
+              const kindLabel = a.kind === "thrown" ? "throw model" : a.kind === "wall" ? "wall ray" : "floor ray";
+              return (
+                <li key={a.id}>
+                  {a.label} ({a.agent}): <b>{a.casts}</b>
+                  {a.rounds >= 3 ? <span className="ab-wr">{pct(a.wins, a.rounds)} WR ({a.wins}/{a.rounds})</span> : null}{" "}
+                  <small>{kindLabel}</small>
+                </li>
+              );
+            })}
+          </ul>
+        </>
+      )}
       {totalPlacements > 0 && (
         <>
           <h4>Timing profile <small>{totalPlacements} landings</small></h4>
@@ -289,10 +312,14 @@ export function UtilityPanel({
       )}
       <p className="fine">
         Placeables use aim-ray marching (trapwires capped at 8 m, floor items capped at 8–10 m); thrown utility uses a
-        5-fold CV ridge throw model fitted to damage ground truth. See <Link href="/method">How it works</Link>.
+        5-fold CV ridge throw model fitted to damage ground truth. See <Link href={demo ? "/method?demo=1" : "/method"}>How it works</Link>.
       </p>
     </div>
   );
+}
+
+function formatOpWindow(raw: string): string {
+  return raw.replace(/\s*-\s*/g, "–").replace(/(\d)\s*s$/i, "$1 s");
 }
 
 export function OperatorPanel({
@@ -313,24 +340,31 @@ export function OperatorPanel({
   const shift = opSum.shift;
   const fromName = shift ? (map.zones[shift.fromZone]?.name ?? `Zone ${shift.fromZone}`) : "";
   const toName = shift ? (map.zones[shift.toZone]?.name ?? `Zone ${shift.toZone}`) : "";
+  const shiftZones = shift ? (shift.kind === "anchor" ? [shift.fromZone] : [shift.fromZone, shift.toZone]) : [];
+  const shiftActive =
+    shiftZones.length > 0 &&
+    (activeZones?.length ?? 0) === shiftZones.length &&
+    shiftZones.every((z, i) => activeZones?.[i] === z);
   const buys = ["full", "half", "eco"].filter((b) => op.byBuy[b]);
   return (
     <div>
       <div className="op-summary">
         <div className="op-stat">
           <div className="op-stat-k">Op presence</div>
-          <div className="op-stat-v">{pct(opSum.opRounds, opSum.totalRounds)}</div>
+          <div className="op-stat-v">{opSum.totalRounds > 0 ? pct(opSum.opRounds, opSum.totalRounds) : "–"}</div>
           <div className="op-stat-sub">{opSum.opRounds}/{opSum.totalRounds} rds</div>
         </div>
         {shift ? (
           <button
             type="button"
-            className="op-stat"
-            onClick={() => onFocusZones?.(shift.kind === "anchor" ? [shift.fromZone] : [shift.fromZone, shift.toZone])}
+            className={`op-stat${shiftActive ? " active" : ""}`}
+            aria-pressed={shiftActive}
+            onClick={() => onFocusZones?.(shiftZones)}
           >
             <div className="op-stat-k">0–20 → 20–40 s</div>
             <div className="op-stat-v">{shift.kind === "anchor" ? "Holds" : "Rotates"}</div>
             <div className="op-stat-sub">{shift.kind === "anchor" ? fromName : `${fromName} → ${toName}`}</div>
+            <div className="op-stat-hint">{shiftActive ? "Click to clear highlight" : "Click to highlight zones"}</div>
           </button>
         ) : (
           <div className="op-stat">
@@ -341,13 +375,21 @@ export function OperatorPanel({
         )}
       </div>
       <h4>Buys an Operator <small>{sideWord(side).toLowerCase()}, by team buy</small></h4>
-      {buys.map((b) => (
-        <KBar key={b} k={op.byBuy[b].op} n={op.byBuy[b].rounds} label={`${b === "full" ? "Full buy" : b === "half" ? "Half / force" : "Eco"} rounds`} />
-      ))}
+      {buys.length === 0 ? (
+        <p className="muted">No buy-tier rounds recorded.</p>
+      ) : (
+        buys.map((b) => (
+          <KBar key={b} k={op.byBuy[b].op} n={op.byBuy[b].rounds} label={`${b === "full" ? "Full buy" : b === "half" ? "Half / force" : "Eco"} rounds`} />
+        ))
+      )}
       <h4>Who holds it <small>{op.opRounds} Operator rounds</small></h4>
-      {op.holders.map((h) => (
-        <KBar key={h.player} k={h.rounds} n={op.opRounds} label={playerName(team, h.player, ctx)} />
-      ))}
+      {op.opRounds === 0 || op.holders.length === 0 ? (
+        <p className="muted">No Operator rounds recorded on this side.</p>
+      ) : (
+        op.holders.map((h) => (
+          <KBar key={h.player} k={h.rounds} n={op.opRounds} label={playerName(team, h.player, ctx)} />
+        ))
+      )}
       <h4>Where it is <small>first sighting in each window</small></h4>
       <div className="legend">
         <span><i className="dot" style={{ background: WINDOW_COLOURS[0] }} />0–20 s</span>
@@ -359,7 +401,7 @@ export function OperatorPanel({
       {op.windows.map((w, wi) => (
         <div key={w.window} className="window">
           <div className="window-head" style={{ borderColor: WINDOW_COLOURS[wi] }}>
-            {w.window} · seen in {w.rounds} rounds · aggressive {pct(w.aggressive, w.rounds)}
+            {formatOpWindow(w.window)} · seen in {w.rounds} rounds · aggressive {pct(w.aggressive, w.rounds)}
           </div>
           {w.zones.slice(0, 3).map((z) => (
             <KBar
@@ -417,7 +459,7 @@ export function TellsPanel({
             n={t.rounds ?? 0}
             label={s === "No plant" ? s : `${s} Site`}
             active={active}
-            onClick={() => onFocus({ zones: [], site: siteIdx })}
+            onClick={siteIdx >= 0 ? () => onFocus({ zones: [], site: siteIdx }) : undefined}
           />
         );
       })}
@@ -659,18 +701,27 @@ function MapPIChart({
 }
 
 export function PredictPanel({
-  team, tm, map, mapName, ctx, focus, onFocus, onMap,
+  team, tm, map, mapName, ctx, side = "both", focus, onFocus, onMap,
 }: {
   team: TeamDoc;
   tm: TeamMap;
   map: DecodedMap;
   mapName: string;
   ctx: NameCtx;
+  side?: Side | "both";
   focus?: { zones: number[]; site: number | null } | null;
   onFocus: (f: { zones: number[]; site: number | null }) => void;
   onMap: (m: string) => void;
 }) {
   const sides: Side[] = ["defender", "attacker"];
+  const habitSides: Side[] = side !== "both" ? [side] : sides;
+  const habitRows = habitSides.flatMap((s) =>
+    (tm.pi[s]?.channels ?? [])
+      .slice()
+      .sort((a, b) => b.k / b.n - a.k / a.n)
+      .slice(0, 6)
+      .map((h, i) => ({ s, h, i })),
+  );
   return (
     <div>
       <div className="pi-row">
@@ -702,28 +753,29 @@ export function PredictPanel({
           );
         })}
       </div>
-      <h4>Habits on {mapTitle(mapName)} <small>most repeated first</small></h4>
-      {sides.flatMap((s) =>
-        (tm.pi[s]?.channels ?? [])
-          .slice()
-          .sort((a, b) => b.k / b.n - a.k / a.n)
-          .slice(0, 6)
-          .map((h, i) => {
-            const active =
-              h.kind === "plant"
-                ? focus?.zones.length === 0 && focus?.site === h.top
-                : Boolean(focus?.site == null && focus?.zones.includes(h.top));
-            return (
-              <KBar
-                key={`${s}${i}`}
-                k={h.k}
-                n={h.n}
-                active={active}
-                label={<><span className="side-tag">{sideWord(s)}</span> {habitLabel(h, team, map, ctx)}</>}
-                onClick={() => onFocus(h.kind === "plant" ? { zones: [], site: h.top } : { zones: [h.top], site: null })}
-              />
-            );
-          }),
+      <h4>
+        Habits on {mapTitle(mapName)}{" "}
+        <small>most repeated first{side !== "both" ? ` · ${sideWord(side).toLowerCase()}` : ""}</small>
+      </h4>
+      {habitRows.length === 0 ? (
+        <p className="muted">Not enough rounds on this side to list repeated habits.</p>
+      ) : (
+        habitRows.map(({ s, h, i }) => {
+          const active =
+            h.kind === "plant"
+              ? focus?.zones.length === 0 && focus?.site === h.top
+              : Boolean(focus?.site == null && focus?.zones.includes(h.top));
+          return (
+            <KBar
+              key={`${s}${i}`}
+              k={h.k}
+              n={h.n}
+              active={active}
+              label={<><span className="side-tag">{sideWord(s)}</span> {habitLabel(h, team, map, ctx)}</>}
+              onClick={() => onFocus(h.kind === "plant" ? { zones: [], site: h.top } : { zones: [h.top], site: null })}
+            />
+          );
+        })
       )}
       <h4>Across maps</h4>
       {(() => {

@@ -81,8 +81,14 @@ export default function LabelPage() {
         if (!maskArr[i]) continue;
         const o = ((h - 1 - gy) * w + gx) * 4;
         const isSel = selected?.kind === "zone" && zoneArr[i] === selected.id;
-        const edge = !maskArr[i - 1] || !maskArr[i + 1] || !maskArr[i - w] || !maskArr[i + w];
-        const border = (maskArr[i + 1] && zoneArr[i + 1] !== zoneArr[i]) || (maskArr[i + w] && zoneArr[i + w] !== zoneArr[i]);
+        const edge =
+          gx === 0 || !maskArr[i - 1] ||
+          gx === w - 1 || !maskArr[i + 1] ||
+          gy === 0 || !maskArr[i - w] ||
+          gy === h - 1 || !maskArr[i + w];
+        const border =
+          (gx < w - 1 && maskArr[i + 1] && zoneArr[i + 1] !== zoneArr[i]) ||
+          (gy < h - 1 && maskArr[i + w] && zoneArr[i + w] !== zoneArr[i]);
         img.data[o] = isSel ? 51 : edge ? 155 : border ? 70 : 30;
         img.data[o + 1] = isSel ? 140 : edge ? 168 : border ? 82 : 38;
         img.data[o + 2] = isSel ? 237 : edge ? 190 : border ? 98 : 49;
@@ -145,9 +151,18 @@ export default function LabelPage() {
   function onCanvasClick(e: React.MouseEvent<HTMLCanvasElement>) {
     if (!map) return;
     const rect = e.currentTarget.getBoundingClientRect();
+    const mx = e.clientX - rect.left;
+    const my = e.clientY - rect.top;
     const scale = rect.width / map.w;
-    const gx = Math.floor((e.clientX - rect.left) / scale);
-    const gy = Math.floor(map.h - (e.clientY - rect.top) / scale);
+    const toX = (x: number) => ((x - map.x0) / map.cell) * scale;
+    const toY = (y: number) => (map.h - (y - map.y0) / map.cell) * scale;
+    const hitSite = map.sites.findIndex((s) => Math.hypot(toX(s.x) - mx, toY(s.y) - my) < 16);
+    if (hitSite >= 0) {
+      setSelected({ kind: "site", id: hitSite });
+      return;
+    }
+    const gx = Math.floor(mx / scale);
+    const gy = Math.floor(map.h - my / scale);
     if (gx < 0 || gx >= map.w || gy < 0 || gy >= map.h) return;
     const zid = map.zoneArr[gy * map.w + gx];
     if (zid >= 0) setSelected({ kind: "zone", id: zid });
@@ -277,7 +292,7 @@ export default function LabelPage() {
     a.href = url;
     a.download = `${map.map}.json`;
     a.click();
-    URL.revokeObjectURL(url);
+    window.setTimeout(() => URL.revokeObjectURL(url), 1000);
   }
 
   return (
@@ -316,12 +331,12 @@ export default function LabelPage() {
 
       <div className="label-grid">
         <div className="diagram" style={{ padding: 0, overflow: "hidden", margin: 0 }}>
-          <canvas ref={canvasRef} onClick={onCanvasClick} role="img" aria-label={`Interactive callout map for ${mapTitle(mapName)}. Click a zone to rename it.`} style={{ cursor: "pointer", display: "block" }} />
+          <canvas ref={canvasRef} onClick={onCanvasClick} role="img" aria-label={`Interactive callout map for ${mapTitle(mapName)}. Click a site or zone to rename it.`} style={{ cursor: "pointer", display: "block" }} />
         </div>
         <div className="panel" style={{ maxHeight: 680, overflowY: "auto" }}>
           <h4>Sites</h4>
           {(map?.sites ?? []).map((s, i) => (
-            <label key={s.name} className="label-row">
+            <label key={s.name} className={`label-row${selected?.kind === "site" && selected.id === i ? " active" : ""}`}>
               <span>{s.name}</span>
               <input
                 type="text"

@@ -8,7 +8,7 @@ import PrepDossier from "@/components/PrepDossier";
 import RoundReplay from "@/components/RoundReplay";
 import { loadIndex, loadMap, loadTeam } from "@/lib/data";
 import { buildSyntheticDemoReplay } from "@/lib/demoReplay";
-import { agentTitle, fillText, mapTitle, type NameCtx, pct, teamAliases, teamName } from "@/lib/format";
+import { agentTitle, fillText, mapTitle, type NameCtx, pct, playerName, teamAliases, teamName } from "@/lib/format";
 import { buildHeat } from "@/lib/heat";
 import { filterTellsBySite, tellLiftPp } from "@/lib/scouting";
 import { ABILITY_COLOURS, ABILITY_SHAPES, HEAT_RGB, KILL_COLOUR, WINDOW_COLOURS } from "@/lib/style";
@@ -58,6 +58,7 @@ export default function Home() {
   const [ready, setReady] = useState(false);
   const wantReplayRef = useRef(false);
   const wantReplayTimeRef = useRef<number | undefined>(undefined);
+  const preserveFocusOnceRef = useRef(false);
   const tabRefs = useRef<Partial<Record<Tab, HTMLButtonElement | null>>>({});
 
   useEffect(() => {
@@ -86,10 +87,10 @@ export default function Home() {
         if (tabP === "utility" || tabP === "operator" || tabP === "tells" || tabP === "predict" || tabP === "prep") {
           setTab(tabP);
         }
-        if (sideP === "attacker" || sideP === "defender" || sideP === "both") {
-          setSide(tabP === "operator" && sideP === "both" ? "defender" : sideP);
-        } else if (tabP === "tells") {
+        if (tabP === "tells") {
           setSide("attacker");
+        } else if (sideP === "attacker" || sideP === "defender" || sideP === "both") {
+          setSide(tabP === "operator" && sideP === "both" ? "defender" : sideP);
         }
         if (params.get("map")) setMapName(params.get("map"));
         const want = params.get("team");
@@ -159,7 +160,11 @@ export default function Home() {
       .catch(() => {
         if (!cancelled) setLoadError(`Could not load map geometry for ${mapTitle(mapName)}.`);
       });
-    setFocus(null);
+    if (preserveFocusOnceRef.current) {
+      preserveFocusOnceRef.current = false;
+    } else {
+      setFocus(null);
+    }
     setTellSiteFilter(null);
     setPatchFilter("all");
     setCompFilter("all");
@@ -175,6 +180,9 @@ export default function Home() {
   );
 
   const tm = team && mapName ? team.maps[mapName] : null;
+  const activeMap = map && mapName && map.map === mapName ? map : null;
+  const effectiveSide: SideSel =
+    tab === "tells" ? "attacker" : tab === "operator" && side === "both" ? "defender" : side;
 
   const availableAgents = useMemo(() => {
     if (!index) return [];
@@ -199,16 +207,16 @@ export default function Home() {
       if (agentFilter !== "all" && pl.agent !== agentFilter) return false;
       if (wantPatchIdx >= 0 && p[13] !== wantPatchIdx) return false;
       if (wantCompIdx >= 0 && p[14] !== wantCompIdx) return false;
-      if (side !== "both" && p[1] !== (side === "attacker" ? 0 : 1)) return false;
+      if (effectiveSide !== "both" && p[1] !== (effectiveSide === "attacker" ? 0 : 1)) return false;
       if (player >= 0 && p[3] !== player) return false;
       if (outcomeFilter === "won" && p[12] !== 1) return false;
       if (outcomeFilter === "lost" && p[12] !== 0) return false;
       return wins.some((w) => p[2] >= w.lo && p[2] < w.hi);
     });
-  }, [tm, index, utilCat, abilities, agentFilter, patchFilter, compFilter, side, player, outcomeFilter, windows]);
+  }, [tm, index, utilCat, abilities, agentFilter, patchFilter, compFilter, effectiveSide, player, outcomeFilter, windows]);
 
   useEffect(() => {
-    if (!wantReplayRef.current || !team || !tm || !map || tab !== "tells") return;
+    if (!wantReplayRef.current || !team || !tm || !activeMap || tab !== "tells") return;
     wantReplayRef.current = false;
     const firstTell = tm.tells.tells?.find((tl) => Boolean(tl.replayId));
     if (firstTell?.replayId) {
@@ -220,12 +228,30 @@ export default function Home() {
         initialT: initT,
       });
     }
-  }, [team, tm, map, tab, mapName, ctx]);
+  }, [team, tm, activeMap, tab, mapName, ctx]);
 
   function selectTab(next: Tab) {
-    if (next === "tells" && side === "defender") setSide("attacker");
+    if (next === "tells") setSide("attacker");
     else if (next === "operator" && side === "both") setSide("defender");
     setTab(next);
+  }
+
+  function changeAgentFilter(nextAgent: string) {
+    setAgentFilter(nextAgent);
+    if (nextAgent === "all" || !index) return;
+    const matching = index.placeables
+      .map((p, i) => ({ p, i }))
+      .filter(({ p }) => p.category === utilCat && p.agent === nextAgent);
+    if (matching.length > 0 && matching.every(({ i }) => !abilities.has(i))) {
+      const next = new Set(abilities);
+      for (const { i } of matching) next.add(i);
+      setAbilities(next);
+    }
+  }
+
+  function changeTellSiteFilter(nextSite: number | null) {
+    setTellSiteFilter(nextSite);
+    setFocus((cur) => (cur && nextSite != null && cur.site !== nextSite ? null : cur));
   }
 
   function toggleZoneFocus(z: number) {
@@ -278,7 +304,7 @@ export default function Home() {
 
   const { marks, heat, opCounts } = useMemo(() => {
     const emptyOp = { sightings: 0, kills: 0 };
-    if (!tm || !map || !team || !index) return { marks: [] as Mark[], heat: null, opCounts: emptyOp };
+    if (!tm || !activeMap || !team || !index) return { marks: [] as Mark[], heat: null, opCounts: emptyOp };
     if (tab === "utility") {
       const marks: Mark[] = filtered.map((p) => {
         const pl = index.placeables[p[0]];
@@ -287,15 +313,15 @@ export default function Home() {
           x: p[4], y: p[5], x2: p[6], y2: p[7], ax: p[9], ay: p[10],
           color: ABILITY_COLOURS[p[0]], shape: ABILITY_SHAPES[p[0]], r: pl.kind === "thrown" ? 2.6 : 3,
           tip: `${pl.label} (${pl.agent}) · ${p[1] ? "defence" : "attack"}${patchLabel}\n` +
-            `${p[2] < 0 ? "Buy phase" : `${p[2].toFixed(0)} s`} · ${map.zones[p[8]]?.name ?? ""}\n` +
-            `${team.players[p[3]] ? (demo ? `Player ${p[3] + 1}` : team.players[p[3]].name) : ""} · round ${p[12] ? "won" : "lost"}`,
+            `${p[2] < 0 ? "Buy phase" : `${p[2].toFixed(0)} s`} · ${activeMap.zones[p[8]]?.name ?? ""}\n` +
+            `${playerName(team, p[3], ctx)} · round ${p[12] ? "won" : "lost"}`,
         };
       });
-      const heat = buildHeat(filtered.map((p) => [p[4], p[5]]), map, HEAT_RGB);
+      const heat = buildHeat(filtered.map((p) => [p[4], p[5]]), activeMap, HEAT_RGB);
       return { marks, heat, opCounts: emptyOp };
     }
     if (tab === "operator") {
-      const s: Side = side === "both" ? "defender" : side;
+      const s: Side = effectiveSide === "both" ? "defender" : effectiveSide;
       const op = tm.op.sides[s];
       if (!op) return { marks: [], heat: null, opCounts: emptyOp };
       const marks: Mark[] = [];
@@ -320,11 +346,11 @@ export default function Home() {
           marks.push({ x, y, color: KILL_COLOUR, shape: "cross", r: 4, tip: `Operator kill at ${t.toFixed(0)} s` }),
         );
       }
-      const opHeat = opShowHeat ? buildHeat(heatPts, map, HEAT_RGB) : null;
+      const opHeat = opShowHeat ? buildHeat(heatPts, activeMap, HEAT_RGB) : null;
       return { marks, heat: opHeat, opCounts: { sightings, kills } };
     }
     if (tab === "tells") {
-      const tellsList = filterTellsBySite(tm.tells.tells, tellSiteFilter).filter((tl) => Boolean(map.zones[tl.zone]));
+      const tellsList = filterTellsBySite(tm.tells.tells, tellSiteFilter).filter((tl) => Boolean(activeMap.zones[tl.zone]));
       const tipsByZone = new Map<number, string[]>();
       for (const tl of tellsList) {
         const lift = tellLiftPp(tl.k, tl.n, tl.base);
@@ -335,8 +361,8 @@ export default function Home() {
       }
       const hasFocus = Boolean(focus && (focus.zones.length > 0 || focus.site != null));
       const marks: Mark[] = tellsList.map((tl) => {
-        const z = map.zones[tl.zone];
-        const st = map.sites[tl.site];
+        const z = activeMap.zones[tl.zone];
+        const st = activeMap.sites[tl.site];
         const matchesFocus = !hasFocus || (
           focus!.zones.length > 0 && focus!.site != null
             ? focus!.zones.includes(tl.zone) && focus!.site === tl.site
@@ -360,11 +386,11 @@ export default function Home() {
       return { marks, heat: null, opCounts: emptyOp };
     }
     if (tab === "predict") {
-      const sides: Side[] = side === "both" ? ["defender", "attacker"] : [side];
+      const sides: Side[] = effectiveSide === "both" ? ["defender", "attacker"] : [effectiveSide];
       const marks: Mark[] = [];
       for (const s of sides) {
         for (const h of tm.pi[s]?.channels ?? []) {
-          const at = h.kind === "plant" ? map.sites[h.top] : map.zones[h.top];
+          const at = h.kind === "plant" ? activeMap.sites[h.top] : activeMap.zones[h.top];
           if (!at) continue;
           marks.push({
             x: at.x, y: at.y, color: s === "defender" ? "#338ced" : "#e76624", shape: "ring",
@@ -377,16 +403,25 @@ export default function Home() {
       return { marks, heat: null, opCounts: emptyOp };
     }
     return { marks: [], heat: null, opCounts: emptyOp };
-  }, [tab, tm, map, filtered, side, team, index, demo, ctx, mapName, focus, tellSiteFilter, opWin020, opWin2040, opStyle, opShowKills, opShowHeat]);
+  }, [tab, tm, activeMap, filtered, effectiveSide, team, index, ctx, mapName, focus, tellSiteFilter, opWin020, opWin2040, opStyle, opShowKills, opShowHeat]);
 
   function onCard(c: Card) {
+    setOutcomeFilter("all");
     if (c.type === "tell") {
       setTellSiteFilter(null);
       setTab("tells");
-    } else if (c.type.startsWith("op_")) setTab("operator");
-    else if (c.type === "predictability" || c.type === "self_scout") setTab("predict");
-    else setTab("utility");
-    setSide(c.side);
+    } else if (c.type.startsWith("op_")) {
+      setOpWin020(true);
+      setOpWin2040(true);
+      setOpStyle("all");
+      setOpShowKills(true);
+      setTab("operator");
+    } else if (c.type === "predictability" || c.type === "self_scout") {
+      setTab("predict");
+    } else {
+      setTab("utility");
+    }
+    setSide(c.type === "tell" ? "attacker" : c.side);
     if (c.ability && index) {
       const i = index.placeables.findIndex((p) => p.id === c.ability);
       if (i >= 0) {
@@ -403,27 +438,32 @@ export default function Home() {
   }
 
   function onPrepSelect(m: string, c?: Card) {
-    setMapName(m);
-    if (c) onCard(c);
-    else selectTab("utility");
+    if (c) {
+      if (m !== mapName) preserveFocusOnceRef.current = true;
+      setMapName(m);
+      onCard(c);
+    } else {
+      setMapName(m);
+      selectTab("utility");
+    }
   }
 
   const activeReplayClips = useMemo(() => {
-    if (!activeReplay || !tm || !map) return null;
+    if (!activeReplay || !tm || !activeMap) return null;
     if (!demo) return tm.tells.replays?.[activeReplay.id] ?? null;
     const matched = tm.tells.tells?.find((tl) => tl.replayId === activeReplay.id) ?? tm.tells.tells?.[0];
     const spec = matched
       ? { agent: matched.agent, ability: matched.ability, zone: matched.zone, site: matched.site }
       : { agent: "omen", ability: "dark cover", zone: 0, site: 0 };
-    return buildSyntheticDemoReplay(map, spec);
-  }, [activeReplay, demo, map, tm]);
+    return buildSyntheticDemoReplay(activeMap, spec);
+  }, [activeReplay, demo, activeMap, tm]);
 
   if (error) return <main className="empty">{error}</main>;
   if (!index || !teamId) return <main className="empty">Loading TELLS…</main>;
 
   const teamRef = index.teams.find((t) => t.id === teamId)!;
-  const ev = tm ? tm.evidence[side === "both" ? "all" : side] : null;
-  const cards = tm ? tm.cards.filter((c) => side === "both" || c.side === side || tab === "predict") : [];
+  const ev = tm ? tm.evidence[effectiveSide === "both" ? "all" : effectiveSide] : null;
+  const cards = tm ? tm.cards.filter((c) => effectiveSide === "both" || c.side === effectiveSide || tab === "predict") : [];
 
   const groups: [string, typeof index.teams][] = [
     ["Cloud9 (self-scout)", index.teams.filter((t) => t.isC9)],
@@ -490,7 +530,7 @@ export default function Home() {
     tabRefs.current[nextId]?.focus();
   }
   const activeTabLabel = tabItems.find(([id]) => id === tab)?.[1] ?? tab;
-  const activeSideLabel = side === "both" ? "both sides" : side === "attacker" ? "attack" : "defence";
+  const activeSideLabel = effectiveSide === "both" ? "both sides" : effectiveSide === "attacker" ? "attack" : "defence";
   const liveStatus =
     tab === "prep"
       ? `${teamName(teamRef, ctx)} · ${activeTabLabel}`
@@ -586,10 +626,16 @@ export default function Home() {
                 <button
                   type="button"
                   key={s}
-                  className={side === s ? "on" : ""}
-                  aria-pressed={side === s}
-                  disabled={tab === "operator" && s === "both"}
-                  title={tab === "operator" && s === "both" ? "Operator profile is split by Attack or Defence" : undefined}
+                  className={effectiveSide === s ? "on" : ""}
+                  aria-pressed={effectiveSide === s}
+                  disabled={(tab === "operator" && s === "both") || (tab === "tells" && s !== "attacker")}
+                  title={
+                    tab === "operator" && s === "both"
+                      ? "Operator profile is split by Attack or Defence"
+                      : tab === "tells" && s !== "attacker"
+                        ? "Tells analyse attack-side early cues → plant site"
+                        : undefined
+                  }
                   onClick={() => setSide(s)}
                 >
                   {s === "both" ? "Both" : s === "attacker" ? "Attack" : "Defence"}
@@ -613,7 +659,7 @@ export default function Home() {
             </section>
             <section>
               <h3>Agent</h3>
-              <select aria-label="Filter by agent" value={agentFilter} onChange={(e) => setAgentFilter(e.target.value)}>
+              <select aria-label="Filter by agent" value={agentFilter} onChange={(e) => changeAgentFilter(e.target.value)}>
                 <option value="all">All agents</option>
                 {availableAgents.map((a) => (
                   <option key={a} value={a}>{a}</option>
@@ -687,7 +733,7 @@ export default function Home() {
                 <h3>Player</h3>
                 <select aria-label="Filter by player" value={player} onChange={(e) => setPlayer(Number(e.target.value))}>
                   <option value={-1}>All players</option>
-                  {team.players.slice(0, 10).map((p, i) => (
+                  {team.players.map((p, i) => (
                     <option key={i} value={i}>
                       {demo ? `Player ${i + 1}` : p.name} · {p.agents.slice(0, 3).map(agentTitle).join(", ")}
                     </option>
@@ -785,9 +831,11 @@ export default function Home() {
           {tabItems.map(([id, label], idx) => (
             <button
               ref={(el) => { tabRefs.current[id] = el; }}
+              id={`tab-${id}`}
               type="button"
               role="tab"
               aria-selected={tab === id}
+              aria-controls={`panel-${id}`}
               tabIndex={tab === id ? 0 : -1}
               key={id}
               className={tab === id ? "on" : ""}
@@ -800,8 +848,9 @@ export default function Home() {
         </nav>
         <div className="sr-only" aria-live="polite" aria-atomic="true">{liveStatus}</div>
         {loadError && <div className="error-banner" role="alert">{loadError}</div>}
+        <div id={`panel-${tab}`} role="tabpanel" aria-labelledby={`tab-${tab}`}>
         {!team ? (
-          <div className="empty">{loadError ?? "Loading…"}</div>
+          loadError ? null : <div className="empty">Loading…</div>
         ) : tab === "prep" ? (
           <PrepDossier
             team={team}
@@ -810,15 +859,15 @@ export default function Home() {
             defaultCompareId={prepCompare.defaultId}
             onSelectMap={onPrepSelect}
           />
-        ) : !tm || !map ? (
-          <div className="empty">{loadError ?? "Loading…"}</div>
+        ) : !tm || !activeMap ? (
+          loadError ? null : <div className="empty">Loading…</div>
         ) : (
           <>
             <div className="evidence">
               <strong>{teamName(team, ctx)}</strong> on <strong>{mapTitle(mapName!)}</strong>
               {ev && (
                 <span>
-                  {" "}· {ev.rounds} {side === "both" ? "" : side === "attacker" ? "attack " : "defence "}rounds
+                  {" "}· {ev.rounds} {effectiveSide === "both" ? "" : effectiveSide === "attacker" ? "attack " : "defence "}rounds
                   {ev.wins != null ? ` (${pct(ev.wins, ev.rounds)} WR)` : ""} · {ev.games} maps · {ev.matches} matches analysed
                 </span>
               )}
@@ -841,15 +890,15 @@ export default function Home() {
               {tab === "tells" && (tm.tells.tells?.length ?? 0) > 0 && (
                 <span className="n">
                   n = {filterTellsBySite(tm.tells.tells, tellSiteFilter).length} tells
-                  {tellSiteFilter != null && map.sites[tellSiteFilter]
-                    ? ` · ${map.sites[tellSiteFilter].name} Site`
+                  {tellSiteFilter != null && activeMap.sites[tellSiteFilter]
+                    ? ` · ${activeMap.sites[tellSiteFilter].name} Site`
                     : ""}
                 </span>
               )}
             </div>
             <div className="stage">
               <MapCanvas
-                map={map}
+                map={activeMap}
                 marks={marks}
                 heat={(tab === "utility" && showHeat) || (tab === "operator" && opShowHeat) ? heat : null}
                 showRays={showRays}
@@ -863,8 +912,10 @@ export default function Home() {
                   <UtilityPanel
                     index={index}
                     placements={filtered}
-                    map={map}
+                    map={activeMap}
                     evidence={ev}
+                    demo={demo}
+                    outcomeFilter={outcomeFilter}
                     activeZones={focus?.zones ?? []}
                     onZone={toggleZoneFocus}
                   />
@@ -873,21 +924,21 @@ export default function Home() {
                   <OperatorPanel
                     tm={tm}
                     team={team}
-                    map={map}
-                    side={side === "both" ? "defender" : side}
+                    map={activeMap}
+                    side={effectiveSide === "both" ? "defender" : effectiveSide}
                     ctx={ctx}
                     activeZones={focus?.zones ?? []}
                     onZone={toggleZoneFocus}
-                    onFocusZones={(zs) => setFocus({ zones: zs, site: null })}
+                    onFocusZones={(zs) => toggleFocus({ zones: zs, site: null })}
                   />
                 )}
                 {tab === "tells" && (
                   <TellsPanel
-                    tm={tm} team={team} map={map} mapName={mapName!} ctx={ctx} demo={demo}
+                    tm={tm} team={team} map={activeMap} mapName={mapName!} ctx={ctx} demo={demo}
                     focus={focus}
                     onFocus={toggleFocus}
                     siteFilter={tellSiteFilter}
-                    onSiteFilter={setTellSiteFilter}
+                    onSiteFilter={changeTellSiteFilter}
                     onReplay={(id, title) => setActiveReplay({ id, title })}
                   />
                 )}
@@ -895,9 +946,10 @@ export default function Home() {
                   <PredictPanel
                     team={team}
                     tm={tm}
-                    map={map}
+                    map={activeMap}
                     mapName={mapName!}
                     ctx={ctx}
+                    side={effectiveSide}
                     focus={focus}
                     onFocus={toggleFocus}
                     onMap={setMapName}
@@ -907,6 +959,7 @@ export default function Home() {
             </div>
           </>
         )}
+        </div>
       </main>
 
       {tab !== "prep" && (
@@ -922,9 +975,9 @@ export default function Home() {
         </aside>
       )}
 
-      {activeReplayClips && map && activeReplay && (
+      {activeReplayClips && activeMap && activeReplay && (
         <RoundReplay
-          map={map}
+          map={activeMap}
           clips={activeReplayClips}
           title={activeReplay.title}
           initialT={activeReplay.initialT}

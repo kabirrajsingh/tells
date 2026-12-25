@@ -61,13 +61,13 @@ function pickAlternateSite(map: DecodedMap, primarySiteIdx: number): Pt {
   return map.spawns.defender;
 }
 
-const SUPPORT_POOL = ["omen", "sova", "jett", "killjoy", "kayo", "breach"] as const;
+const SUPPORT_POOL = ["omen", "sova", "jett", "killjoy", "kay/o", "breach"] as const;
 const SUPPORT_ABILITY: Record<string, string> = {
   omen: "shrouded step",
   sova: "recon bolt",
   jett: "tailwind",
   killjoy: "nanoswarm",
-  kayo: "flash/drive",
+  "kay/o": "flash/drive",
   breach: "fault line",
 };
 
@@ -87,7 +87,7 @@ export function buildSyntheticDemoReplay(map: DecodedMap, tell: DemoTellSpec): R
   const siteName = siteObj?.name ?? "Target";
 
   const cueAgent = (tell.agent || "omen").trim().toLowerCase() || "omen";
-  const cueAbility = tell.ability || "dark cover";
+  const cueAbility = (tell.ability || "dark cover").replaceAll("-", " ").trim() || "dark cover";
   const support = SUPPORT_POOL.filter((a) => a !== cueAgent).slice(0, 4);
 
   const events: ReplayEvent[] = [];
@@ -101,9 +101,10 @@ export function buildSyntheticDemoReplay(map: DecodedMap, tell: DemoTellSpec): R
     { agent: support[3], spread: 1.4, delay: 1.2, lead: false },
   ];
 
-  // Spread vector perpendicular to the execute lane
-  const laneN1 = perpOffset(atkSpawn, zonePt, 1);
-  const laneN2 = perpOffset(zonePt, sitePt, 1);
+  // Spread vector perpendicular to the execute lane (scaled to map cell size in cm)
+  const spreadUnit = map.cell * 1.6;
+  const laneN1 = perpOffset(atkSpawn, zonePt, spreadUnit);
+  const laneN2 = perpOffset(zonePt, sitePt, spreadUnit);
 
   const sampleTimes = [0, 3, 6, 9, 12, 15, 18, 21, 24, 27, 30, 33, 36];
   for (const t of sampleTimes) {
@@ -121,7 +122,7 @@ export function buildSyntheticDemoReplay(map: DecodedMap, tell: DemoTellSpec): R
         raw = [base[0] + laneN2[0] * a.spread * spreadScale, base[1] + laneN2[1] * a.spread * spreadScale];
       } else {
         const f = Math.min(1, (te - 28) / 8);
-        const postOffset = perpOffset(sitePt, defSpawn, a.spread * 1.1);
+        const postOffset = perpOffset(sitePt, defSpawn, a.spread * 1.1 * spreadUnit);
         raw = [sitePt[0] + postOffset[0] * f, sitePt[1] + postOffset[1] * f];
       }
       const p = snapWalkable(map, raw);
@@ -177,7 +178,7 @@ export function buildSyntheticDemoReplay(map: DecodedMap, tell: DemoTellSpec): R
     x: cuePt[0],
     y: cuePt[1],
     kind: "cue",
-    label: `${cueAgent} ${cueAbility}`,
+    label: cueAbility,
   });
 
   // Supporting tactical utility casts
@@ -244,7 +245,7 @@ export function buildSyntheticDemoReplay(map: DecodedMap, tell: DemoTellSpec): R
     x: plantPt[0],
     y: plantPt[1],
     kind: "plant",
-    label: `${siteName} Site Plant`,
+    label: `${siteName} Site`,
   });
 
   const postPlantCastPt = snapWalkable(map, lerpPt(sitePt, defSpawn, 0.28));

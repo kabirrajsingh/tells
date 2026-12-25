@@ -30,7 +30,7 @@ Coaches spend hours scrubbing VODs to answer three simple questions before a mat
 - **Modeled utility landings (260,661 casts, 15 abilities):**
   - 8 Sentinel placeables: Cypher Trapwire (8 m wall ray) & Spycam, Killjoy Alarm bot, Turret & Nanoswarm, Vyse Shear & Razorvine, and Chamber Trademark.
   - 7 thrown/stall utilities: Snake Bite, Incendiary, Hot Hands, Paint Shells, FRAG/ment, Mosh Pit, and Shock Bolt.
-  - Filters and overlays: All 9 filters are live (opponent, map, side, utility category, agent, ability, player, patch, team composition, and round-time window), plus a Won/Lost outcome filter. Coaches also get a round-time distribution profile (`Buy` / `0–20 s` / `20–40 s` / `40 s+`), a `By ability` win-rate breakdown (`WR (w/r)`), a per-zone win-rate overlay, an aggregate-only heatmap toggle, and mouse or keyboard zoom and pan (`+`/`−`/`0`).
+  - Filters and overlays: All 9/9 spec filters live (plus utility category and Won/Lost round outcome): opponent, map, side, agent, ability, player, patch, team composition, and round-time window. Coaches also get a round-time distribution profile (`Buy` / `0–20 s` / `20–40 s` / `40 s+`), a `By ability` win-rate breakdown (`WR (w/r)`), a per-zone win-rate overlay, an aggregate-only heatmap toggle, and mouse or keyboard zoom and pan (`+`/`−`/`0`).
 - **Ground-truth validation (18,473 held-out damage events):**
   - Trapwire 8 m wall ray (`n=775`, 449 games): **4.60 m** median error (**−36.5%** vs 7.2 m caster baseline; **82.5%** exact zone match).
   - 9 thrown abilities (5-fold CV grouped by `game_id`): **4.51–7.13 m** median error (**−68.4% to −77.9%** vs 19.9–26.1 m baseline; **62.7%–82.0%** exact zone match).
@@ -41,7 +41,7 @@ Coaches spend hours scrubbing VODs to answer three simple questions before a mat
   - Placeable hotspots (`887` patterns): **38.1%** held in later matches (`10,397 / 27,312`, ~6.8× lift over uniform 1/18 zones).
   - Attack tells (`980` patterns): **49.3%** held in later matches (`2,979 / 6,048`).
 - **Predictability Index and Cloud9 self-scout:** Scores 1,434 team-map-side profiles (≥20 rounds) from 0 to 100 with Miller–Madow entropy, alongside map/side percentiles, an `Across maps` win-rate (`WR`) column, and a `MapPIChart` SVG (PI vs WR across maps). On attack, the least predictable quartile wins **55.5%** vs **50.8%** for the most predictable (+4.7 pp, `r = −0.091`). On defence, structure alone holds until anti-stratted (**50.3%** vs **48.5%**).
-- **Anti-strat cards and Match Prep Dossier:** Compares attacker win rate hitting vs avoiding heavily trapped sites and surfaces the top clearing or info utility in won rounds. Includes Head-to-Head comparison vs. Cloud9 GC / Cloud9 (map veto Pick/Ban WR edge), sortable tables, Core Agents per map, high-contrast PDF/Print export, and Copy Markdown Brief per opponent.
+- **Anti-strat cards and Match Prep Dossier:** Compares attacker win rate hitting vs avoiding heavily trapped sites and surfaces the top clearing or info utility in won rounds. Includes Head-to-Head comparison vs. Cloud9 GC / Cloud9 (BO3 `PICK`/`BAN` veto badges and WR edge), sortable tables, Core Agents per map, high-contrast PDF/Print export, and Copy Markdown Brief per opponent.
 
 ### How we built it (and JetBrains tools)
 - **Pipeline:** Python, DuckDB, NumPy, and PyArrow over 856 matches and 42,568 rounds (`ingest → prepare → geometry → landings → analyze`).

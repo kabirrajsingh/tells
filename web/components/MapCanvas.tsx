@@ -55,12 +55,21 @@ export default function MapCanvas({
   const [hover, setHover] = useState<{ x: number; y: number; tip: string } | null>(null);
   const [zoom, setZoom] = useState(1);
   const [pan, setPan] = useState<{ x: number; y: number }>({ x: 0, y: 0 });
+  const [dragging, setDragging] = useState(false);
   const dragRef = useRef<{ x: number; y: number; px: number; py: number } | null>(null);
+  const zoomRef = useRef(1);
+  const applyZoomRef = useRef<(nextRaw: number) => void>(() => {});
 
   useEffect(() => {
     setZoom(1);
     setPan({ x: 0, y: 0 });
+    dragRef.current = null;
+    setDragging(false);
   }, [map.map]);
+
+  useEffect(() => {
+    setHover(null);
+  }, [map, marks, zoom]);
 
   useEffect(() => {
     const onResize = () => setVh(window.innerHeight);
@@ -90,13 +99,17 @@ export default function MapCanvas({
         const i = gy * w + gx;
         const o = ((h - 1 - gy) * w + gx) * 4;
         if (!maskArr[i]) continue;
-        const edge = !maskArr[i - 1] || !maskArr[i + 1] || !maskArr[i - w] || !maskArr[i + w];
+        const edge =
+          gx === 0 || !maskArr[i - 1] ||
+          gx === w - 1 || !maskArr[i + 1] ||
+          gy === 0 || !maskArr[i - w] ||
+          gy === h - 1 || !maskArr[i + w];
         let [r, g, b] = edgeColour(densityArr[i]);
         if (edge) {
           [r, g, b] = [150, 164, 184];
         } else if (
-          (maskArr[i + 1] && zoneArr[i + 1] !== zoneArr[i]) ||
-          (maskArr[i + w] && zoneArr[i + w] !== zoneArr[i])
+          (gx < w - 1 && maskArr[i + 1] && zoneArr[i + 1] !== zoneArr[i]) ||
+          (gy < h - 1 && maskArr[i + w] && zoneArr[i + w] !== zoneArr[i])
         ) {
           r += 14; g += 16; b += 20;
         }
@@ -171,8 +184,12 @@ export default function MapCanvas({
     const cv = canvasRef.current;
     if (!cv || cw <= 0 || ch <= 0) return;
     const dpr = window.devicePixelRatio || 1;
-    cv.width = cw * dpr;
-    cv.height = ch * dpr;
+    const targetW = Math.round(cw * dpr);
+    const targetH = Math.round(ch * dpr);
+    if (cv.width !== targetW || cv.height !== targetH) {
+      cv.width = targetW;
+      cv.height = targetH;
+    }
     cv.style.width = `${cw}px`;
     cv.style.height = `${ch}px`;
     const ctx = cv.getContext("2d")!;
@@ -218,6 +235,7 @@ export default function MapCanvas({
     }
 
     for (const m of orderedMarks) {
+      if (!showPoints && !m.arrow) continue;
       const x = toX(m.x);
       const y = toY(m.y);
       const r = (m.r ?? 3.5) / rInv;
@@ -260,7 +278,6 @@ export default function MapCanvas({
           ctx.stroke();
         }
       }
-      if (!showPoints && !m.arrow) continue;
       ctx.fillStyle = m.color;
       ctx.strokeStyle = "#0d1117";
       ctx.lineWidth = 1.4 / rInv;
@@ -356,7 +373,7 @@ export default function MapCanvas({
     ctx.textAlign = "left";
     ctx.font = "500 10px ui-sans-serif, system-ui, sans-serif";
     ctx.fillText("10 m", 16 + px10, ch - 14);
-  });
+  }, [base, highlight, heatLayer, marks, map, cw, ch, scale, zoom, pan, showRays, showPoints, showZones, highlightZones, highlightSite]);
 
   function clampPan(px: number, py: number, z: number): { x: number; y: number } {
     if (z <= 1.001) return { x: 0, y: 0 };
@@ -372,12 +389,34 @@ export default function MapCanvas({
     const next = Math.max(1, Math.min(3.5, nextRaw));
     setZoom(next);
     setPan((p) => clampPan(p.x, p.y, next));
+    if (next <= 1.01) {
+      dragRef.current = null;
+      setDragging(false);
+    }
   }
 
   function resetView() {
     setZoom(1);
     setPan({ x: 0, y: 0 });
+    dragRef.current = null;
+    setDragging(false);
   }
+
+  zoomRef.current = zoom;
+  applyZoomRef.current = applyZoom;
+
+  useEffect(() => {
+    const cv = canvasRef.current;
+    if (!cv) return;
+    const handleWheel = (e: WheelEvent) => {
+      if (!e.ctrlKey && !e.metaKey && zoomRef.current <= 1.001) return;
+      e.preventDefault();
+      const factor = e.deltaY < 0 ? 1.18 : 1 / 1.18;
+      applyZoomRef.current(zoomRef.current * factor);
+    };
+    cv.addEventListener("wheel", handleWheel, { passive: false });
+    return () => cv.removeEventListener("wheel", handleWheel);
+  }, []);
 
   function screenToWorld(mx: number, my: number): [number, number] {
     const ux = (mx - cw / 2 - pan.x) / zoom + cw / 2;
@@ -385,16 +424,10 @@ export default function MapCanvas({
     return [ux, uy];
   }
 
-  function onWheel(e: React.WheelEvent<HTMLCanvasElement>) {
-    if (!e.ctrlKey && !e.metaKey && zoom === 1) return;
-    e.preventDefault();
-    const factor = e.deltaY < 0 ? 1.18 : 1 / 1.18;
-    applyZoom(zoom * factor);
-  }
-
   function onDown(e: React.PointerEvent<HTMLCanvasElement>) {
-    if (zoom <= 1) return;
+    if (zoom <= 1.01) return;
     dragRef.current = { x: e.clientX, y: e.clientY, px: pan.x, py: pan.y };
+    setDragging(true);
     e.currentTarget.setPointerCapture(e.pointerId);
   }
 
@@ -431,6 +464,7 @@ export default function MapCanvas({
 
   function onUp() {
     dragRef.current = null;
+    setDragging(false);
   }
 
   function onKeyDown(e: React.KeyboardEvent<HTMLDivElement>) {
@@ -444,29 +478,40 @@ export default function MapCanvas({
     } else if (e.key === "0") {
       e.preventDefault();
       resetView();
+    } else if (zoom > 1.01 && e.key === "ArrowLeft") {
+      e.preventDefault();
+      setPan((p) => clampPan(p.x + 48, p.y, zoom));
+    } else if (zoom > 1.01 && e.key === "ArrowRight") {
+      e.preventDefault();
+      setPan((p) => clampPan(p.x - 48, p.y, zoom));
+    } else if (zoom > 1.01 && e.key === "ArrowUp") {
+      e.preventDefault();
+      setPan((p) => clampPan(p.x, p.y + 48, zoom));
+    } else if (zoom > 1.01 && e.key === "ArrowDown") {
+      e.preventDefault();
+      setPan((p) => clampPan(p.x, p.y - 48, zoom));
     }
   }
 
   return (
     <div ref={wrapRef} className="map-wrap">
       <div
-        className="map-stage"
+        className={`map-stage${zoom > 1.01 ? " zoomed" : ""}${dragging && zoom > 1.01 ? " dragging" : ""}`}
         style={{ width: cw, height: ch, overflow: "hidden" }}
         tabIndex={0}
         role="group"
-        aria-label={`Interactive map ${map.map}. Use plus, minus, or zero to zoom.`}
+        aria-label={`Interactive map ${map.map}. Use plus, minus, or zero to zoom, and arrow keys to pan when zoomed.`}
         onKeyDown={onKeyDown}
       >
         <canvas
           ref={canvasRef}
-          style={{ cursor: zoom > 1 ? "grab" : "default" }}
-          onWheel={onWheel}
+          style={{ cursor: zoom > 1.01 ? undefined : "default" }}
           onDoubleClick={() => { if (zoom > 1.01) resetView(); }}
           onPointerDown={onDown}
           onPointerMove={onMove}
           onPointerUp={onUp}
           onPointerCancel={onUp}
-          onMouseLeave={() => { dragRef.current = null; setHover(null); }}
+          onMouseLeave={() => { dragRef.current = null; setDragging(false); setHover(null); }}
           role="img"
           aria-label={`Map ${map.map} drawn from player positions, with overlays`}
         />

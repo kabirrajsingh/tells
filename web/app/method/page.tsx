@@ -276,8 +276,9 @@ export default function Method() {
         There’s no Riot map art anywhere in TELLS. For each map we drop every recorded player position (about 4
         million samples from ability casts, damage and kill events, and freeze-end snapshots) onto a 50 cm grid. The
         cells people have stood in are the floor, and the edge of that area is the wall. Sites are the centres of
-        every bomb plant on the map, and spawns are where players stand when each round starts. Callout zones are
-        generated (18 areas per map) and can be renamed to real VALORANT callouts via the built-in{" "}
+        every bomb plant on the map, and spawns are where players stand when each round starts. All 12 maps already ship
+        with official descriptive callouts (<code>pipeline/tells/callouts/*.json</code>, 18 zones per map), which you
+        can customize in the built-in{" "}
         <Link href={demo ? "/label?demo=1" : "/label"}>Callout Labeller</Link>.
       </p>
 

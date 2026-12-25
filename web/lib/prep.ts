@@ -2,6 +2,7 @@ import type { NameCtx } from "./format";
 import type { Card, Side, TeamDoc, TeamMap } from "./types";
 
 export type SortKey = "rounds" | "atkWr" | "defWr" | "atkPi" | "defPi" | "edge";
+export type VetoTag = "PICK" | "BAN" | null;
 
 export const BADGE_LABEL: Record<Card["type"], string> = {
   placeable: "Placeable",
@@ -87,6 +88,13 @@ export function edgePp(teamMap: TeamMap, cmpMap: TeamMap | undefined): EdgeResul
   };
 }
 
+export function vetoTag(edge: EdgeResult | null | undefined): VetoTag {
+  if (!edge || edge.lowSample) return null;
+  if (edge.pp >= 8) return "PICK";
+  if (edge.pp <= -8) return "BAN";
+  return null;
+}
+
 export function fmtPp(pp: number): string {
   if (pp > 0) return `+${pp} pp`;
   if (pp < 0) return `−${Math.abs(pp)} pp`;
@@ -114,6 +122,12 @@ export function sortMetric(d: TeamMap, key: SortKey, cmpMap?: TeamMap): number |
   }
 }
 
+function tieBreakEdge(a: H2HEdge, b: H2HEdge): number {
+  const combinedDiff = b.cmpWr.rounds + b.teamWr.rounds - (a.cmpWr.rounds + a.teamWr.rounds);
+  if (combinedDiff !== 0) return combinedDiff;
+  return a.map.localeCompare(b.map);
+}
+
 export function computeH2HSummary(maps: [string, TeamMap][], compareTeam: TeamDoc): H2HSummary {
   const sharedMaps = maps.filter(([m]) => Boolean(compareTeam.maps[m]));
   const qualifying = sharedMaps
@@ -123,8 +137,10 @@ export function computeH2HSummary(maps: [string, TeamMap][], compareTeam: TeamDo
       return { map: m, pp: edge.pp, cmpWr: edge.cmpWr, teamWr: edge.teamWr };
     })
     .filter((x): x is H2HEdge => x !== null);
-  const bestEdge = [...qualifying].filter((x) => x.pp > 0).sort((a, b) => b.pp - a.pp)[0] ?? null;
-  const worstEdge = [...qualifying].filter((x) => x.pp < 0).sort((a, b) => a.pp - b.pp)[0] ?? null;
+  const bestEdge =
+    [...qualifying].filter((x) => x.pp > 0).sort((a, b) => b.pp - a.pp || tieBreakEdge(a, b))[0] ?? null;
+  const worstEdge =
+    [...qualifying].filter((x) => x.pp < 0).sort((a, b) => a.pp - b.pp || tieBreakEdge(a, b))[0] ?? null;
   return {
     sharedCount: sharedMaps.length,
     qualifiedCount: qualifying.length,
@@ -192,8 +208,10 @@ export function buildPrepMarkdown(
     let edgeStr = "";
     if (compareTeam) {
       const edge = edgePp(d, compareTeam.maps[m]);
+      const tag = vetoTag(edge);
+      const suffix = tag ? ` [${tag}]` : edge?.lowSample ? " (low n)" : "";
       edgeStr = edge
-        ? ` | ${fmtPp(edge.pp)} (${pct(edge.cmpWr.wins, edge.cmpWr.rounds)} ${edge.cmpWr.wins}/${edge.cmpWr.rounds})`
+        ? ` | ${fmtPp(edge.pp)} (${pct(edge.cmpWr.wins, edge.cmpWr.rounds)} ${edge.cmpWr.wins}/${edge.cmpWr.rounds})${suffix}`
         : " | No shared data";
     }
     lines.push(

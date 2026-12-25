@@ -12,6 +12,7 @@ import {
   fmtPp,
   type SortKey,
   sortMetric,
+  vetoTag,
 } from "@/lib/prep";
 import type { Card, TeamDoc, TeamRef } from "@/lib/types";
 
@@ -43,6 +44,7 @@ export default function PrepDossier({ team, ctx, compareOptions, defaultCompareI
   const [sortDir, setSortDir] = useState<"desc" | "asc">("desc");
   const [compareId, setCompareId] = useState<string | null>(defaultCompareId ?? null);
   const [compareTeam, setCompareTeam] = useState<TeamDoc | null>(null);
+  const [compareLoading, setCompareLoading] = useState(false);
   const [compareError, setCompareError] = useState<string | null>(null);
   const [printDate, setPrintDate] = useState<string>("");
   const [copyStatus, setCopyStatus] = useState<"idle" | "copied" | "error">("idle");
@@ -62,21 +64,27 @@ export default function PrepDossier({ team, ctx, compareOptions, defaultCompareI
   useEffect(() => {
     if (!compareId || compareId === team.id) {
       setCompareTeam(null);
+      setCompareLoading(false);
       setCompareError(null);
       setSortKey((k) => (k === "edge" ? "rounds" : k));
       return;
     }
     let cancelled = false;
     setCompareTeam(null);
+    setCompareLoading(true);
     setCompareError(null);
     loadTeam(compareId)
       .then((t) => {
-        if (!cancelled) setCompareTeam(t);
+        if (!cancelled) {
+          setCompareTeam(t);
+          setCompareLoading(false);
+        }
       })
       .catch(() => {
         if (!cancelled) {
           setCompareTeam(null);
           setCompareError("Could not load comparison team data.");
+          setCompareLoading(false);
         }
       });
     return () => {
@@ -130,7 +138,7 @@ export default function PrepDossier({ team, ctx, compareOptions, defaultCompareI
 
   function sortIndicator(key: SortKey) {
     if (effectiveSortKey !== key) return null;
-    return <span aria-hidden="true">{sortDir === "desc" ? "▼" : "▲"}</span>;
+    return <span className="no-print" aria-hidden="true">{sortDir === "desc" ? "▼" : "▲"}</span>;
   }
 
   async function copyMarkdownBrief() {
@@ -182,7 +190,8 @@ export default function PrepDossier({ team, ctx, compareOptions, defaultCompareI
                   {teamName(opt, ctx)}
                 </button>
               ))}
-              {compareError && <span className="muted" style={{ fontSize: 12 }}>{compareError}</span>}
+              {compareLoading && <span className="muted" style={{ fontSize: 12 }} role="status">Loading comparison…</span>}
+              {!compareLoading && compareError && <span className="muted" style={{ fontSize: 12 }}>{compareError}</span>}
             </div>
           )}
         </div>
@@ -301,6 +310,7 @@ export default function PrepDossier({ team, ctx, compareOptions, defaultCompareI
               const defW = d.evidence.defender.wins;
               const edge = compareTeam ? edgePp(d, compareTeam.maps[m]) : null;
               const smallSample = Boolean(edge?.lowSample);
+              const tag = compareTeam ? vetoTag(edge) : null;
               return (
                 <tr key={m}>
                   <td><strong>{mapTitle(m)}</strong></td>
@@ -321,6 +331,8 @@ export default function PrepDossier({ team, ctx, compareOptions, defaultCompareI
                       {edge ? (
                         <>
                           {fmtPp(edge.pp)}
+                          {tag === "PICK" && <> <span className="veto-badge veto-pick">PICK</span></>}
+                          {tag === "BAN" && <> <span className="veto-badge veto-ban">BAN</span></>}
                           <small className="edge-sub">
                             {compareName} {pct(edge.cmpWr.wins, edge.cmpWr.rounds)} ({edge.cmpWr.wins}/{edge.cmpWr.rounds}){smallSample ? " · low n" : ""}
                           </small>
