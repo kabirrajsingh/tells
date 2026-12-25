@@ -10,13 +10,19 @@ export default function LabelPage() {
   const [index, setIndex] = useState<IndexDoc | null>(null);
   const [mapName, setMapName] = useState<string>("haven");
   const [map, setMap] = useState<DecodedMap | null>(null);
+  const [baseSites, setBaseSites] = useState<Record<string, string>>({});
+  const [baseZones, setBaseZones] = useState<Record<string, string>>({});
   const [siteNames, setSiteNames] = useState<Record<string, string>>({});
   const [zoneNames, setZoneNames] = useState<Record<string, string>>({});
   const [selected, setSelected] = useState<{ kind: "zone" | "site"; id: number } | null>(null);
   const [error, setError] = useState<string | null>(null);
+  const [status, setStatus] = useState<string | null>(null);
+  const [demo, setDemo] = useState(false);
   const canvasRef = useRef<HTMLCanvasElement>(null);
+  const fileInputRef = useRef<HTMLInputElement>(null);
 
   useEffect(() => {
+    setDemo(new URLSearchParams(window.location.search).get("demo") === "1");
     let cancelled = false;
     loadIndex()
       .then((ix) => {
@@ -38,16 +44,19 @@ export default function LabelPage() {
     if (!mapName) return;
     let cancelled = false;
     setError(null);
+    setStatus(null);
     loadMap(mapName)
       .then((m) => {
         if (cancelled) return;
         setMap(m);
         const sn: Record<string, string> = {};
         m.sites.forEach((s) => { sn[s.name] = s.name; });
-        setSiteNames(sn);
+        setBaseSites(sn);
+        setSiteNames({ ...sn });
         const zn: Record<string, string> = {};
         m.zones.forEach((z) => { zn[String(z.id)] = z.name; });
-        setZoneNames(zn);
+        setBaseZones(zn);
+        setZoneNames({ ...zn });
         setSelected(null);
       })
       .catch(() => {
@@ -93,8 +102,6 @@ export default function LabelPage() {
     const dpr = window.devicePixelRatio || 1;
     cv.width = cw * dpr;
     cv.height = ch * dpr;
-    cv.style.width = `${cw}px`;
-    cv.style.height = `${ch}px`;
     const ctx = cv.getContext("2d")!;
     ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
     ctx.imageSmoothingEnabled = false;
@@ -105,10 +112,19 @@ export default function LabelPage() {
 
     ctx.textAlign = "center";
     ctx.textBaseline = "middle";
+    ctx.lineJoin = "round";
+    ctx.strokeStyle = "rgba(11,15,20,0.9)";
+    ctx.lineWidth = 3;
     map.zones.forEach((z) => {
+      const label = `${z.id}: ${zoneNames[String(z.id)] ?? z.name}`;
+      const zx = toX(z.x);
+      const rawZy = toY(z.y);
+      const nearSite = map.sites.some((s) => Math.hypot(toX(s.x) - zx, toY(s.y) - rawZy) < 20);
+      const zy = nearSite ? rawZy + 22 : rawZy;
       ctx.font = selected?.kind === "zone" && selected.id === z.id ? "700 11px ui-sans-serif" : "500 10px ui-sans-serif";
+      ctx.strokeText(label, zx, zy);
       ctx.fillStyle = selected?.kind === "zone" && selected.id === z.id ? "#fff" : "rgba(210,220,235,0.85)";
-      ctx.fillText(`${z.id}: ${zoneNames[String(z.id)] ?? z.name}`, toX(z.x), toY(z.y));
+      ctx.fillText(label, zx, zy);
     });
     map.sites.forEach((s, i) => {
       const x = toX(s.x);
@@ -137,6 +153,117 @@ export default function LabelPage() {
     if (zid >= 0) setSelected({ kind: "zone", id: zid });
   }
 
+  const editCount = useMemo(() => {
+    let count = 0;
+    for (const key of Object.keys(baseSites)) {
+      if ((siteNames[key] ?? "") !== baseSites[key]) count += 1;
+    }
+    for (const key of Object.keys(baseZones)) {
+      if ((zoneNames[key] ?? "") !== baseZones[key]) count += 1;
+    }
+    return count;
+  }, [baseSites, baseZones, siteNames, zoneNames]);
+
+  function resetNames() {
+    setSiteNames({ ...baseSites });
+    setZoneNames({ ...baseZones });
+    setError(null);
+    setStatus("Restored default site and zone names.");
+  }
+
+  async function handleImportJSON(e: React.ChangeEvent<HTMLInputElement>) {
+    const file = e.target.files?.[0];
+    e.target.value = "";
+    if (!file || !map) return;
+
+    setError(null);
+    setStatus(null);
+
+    let parsed: unknown;
+    try {
+      parsed = JSON.parse(await file.text());
+    } catch {
+      setError("Invalid JSON file. Choose a valid callout JSON with optional sites and zones objects.");
+      return;
+    }
+
+    if (!parsed || typeof parsed !== "object" || Array.isArray(parsed)) {
+      setError("Invalid schema: expected a JSON object with sites and/or zones mappings.");
+      return;
+    }
+
+    const doc = parsed as Record<string, unknown>;
+    if (doc.map !== undefined && typeof doc.map !== "string") {
+      setError("Invalid schema: map field must be a string when provided.");
+      return;
+    }
+    if (typeof doc.map === "string" && doc.map !== map.map) {
+      setError(`This file is for ${mapTitle(doc.map)}, not ${mapTitle(map.map)}. Switch maps before importing.`);
+      return;
+    }
+
+    const hasSites = doc.sites !== undefined;
+    const hasZones = doc.zones !== undefined;
+    if (!hasSites && !hasZones) {
+      setError("Invalid schema: JSON must include a sites or zones object.");
+      return;
+    }
+
+    const siteUpdates: Record<string, string> = {};
+    let appliedSites = 0;
+    let skipped = 0;
+    if (hasSites) {
+      if (!doc.sites || typeof doc.sites !== "object" || Array.isArray(doc.sites)) {
+        setError("Invalid schema: sites must be an object mapping site keys to string labels.");
+        return;
+      }
+      for (const [key, val] of Object.entries(doc.sites as Record<string, unknown>)) {
+        if (typeof val !== "string") {
+          setError(`Invalid schema: sites["${key}"] must be a string.`);
+          return;
+        }
+        if (Object.prototype.hasOwnProperty.call(baseSites, key)) {
+          siteUpdates[key] = val;
+          appliedSites += 1;
+        } else {
+          skipped += 1;
+        }
+      }
+    }
+
+    const zoneUpdates: Record<string, string> = {};
+    let appliedZones = 0;
+    if (hasZones) {
+      if (!doc.zones || typeof doc.zones !== "object" || Array.isArray(doc.zones)) {
+        setError("Invalid schema: zones must be an object mapping zone ids to string labels.");
+        return;
+      }
+      for (const [key, val] of Object.entries(doc.zones as Record<string, unknown>)) {
+        if (typeof val !== "string") {
+          setError(`Invalid schema: zones["${key}"] must be a string.`);
+          return;
+        }
+        if (Object.prototype.hasOwnProperty.call(baseZones, key)) {
+          zoneUpdates[key] = val;
+          appliedZones += 1;
+        } else {
+          skipped += 1;
+        }
+      }
+    }
+
+    const total = appliedSites + appliedZones;
+    if (total === 0) {
+      setError(`No matching site or zone keys found for ${mapTitle(map.map)}.`);
+      return;
+    }
+
+    if (appliedSites > 0) setSiteNames((prev) => ({ ...prev, ...siteUpdates }));
+    if (appliedZones > 0) setZoneNames((prev) => ({ ...prev, ...zoneUpdates }));
+    const skippedNote = skipped > 0 ? ` (${skipped} unmatched key${skipped === 1 ? "" : "s"} skipped)` : "";
+    setStatus(`Imported ${total} label${total === 1 ? "" : "s"} from ${file.name}${skippedNote}.`);
+  }
+
   function downloadJSON() {
     if (!map) return;
     const payload = {
@@ -155,7 +282,7 @@ export default function LabelPage() {
 
   return (
     <div className="doc" style={{ maxWidth: 1120 }}>
-      <Link href="/">← Back to scouting view</Link>
+      <Link href={demo ? "/?demo=1" : "/"}>← Back to scouting view</Link>
       <h1>Callout Labeller <small>dev tool · export to pipeline/tells/callouts/</small></h1>
       <p className="muted">
         Click any zone on the map or edit names in the table below to replace auto-generated compass names with real
@@ -163,6 +290,7 @@ export default function LabelPage() {
       </p>
 
       {error && <div className="error-banner" role="alert">{error}</div>}
+      {status && <p className="muted" role="status" style={{ margin: "0 0 10px", fontSize: 13 }}>{status}</p>}
 
       <div style={{ display: "flex", flexWrap: "wrap", gap: 12, alignItems: "center", margin: "14px 0" }}>
         <select aria-label="Select map to label" value={mapName} onChange={(e) => setMapName(e.target.value)} style={{ width: 200 }}>
@@ -170,6 +298,19 @@ export default function LabelPage() {
             <option key={m.name} value={m.name}>{mapTitle(m.name)} ({m.games} games)</option>
           ))}
         </select>
+        <input
+          ref={fileInputRef}
+          type="file"
+          accept="application/json,.json"
+          onChange={handleImportJSON}
+          hidden
+        />
+        <button type="button" className="btn" disabled={!map} onClick={() => fileInputRef.current?.click()}>
+          Import JSON
+        </button>
+        <button type="button" className="btn" disabled={!map || editCount === 0} onClick={resetNames}>
+          {editCount > 0 ? `Reset (${editCount} edit${editCount === 1 ? "" : "s"})` : "Reset"}
+        </button>
         <button type="button" className="btn primary" disabled={!map} onClick={downloadJSON}>Download {mapName}.json</button>
       </div>
 

@@ -43,6 +43,11 @@ export default function Home() {
   const [showPoints, setShowPoints] = useState(true);
   const [showRays, setShowRays] = useState(false);
   const [showZones, setShowZones] = useState(true);
+  const [opWin020, setOpWin020] = useState(true);
+  const [opWin2040, setOpWin2040] = useState(true);
+  const [opStyle, setOpStyle] = useState<"all" | "aggressive" | "passive">("all");
+  const [opShowKills, setOpShowKills] = useState(true);
+  const [opShowHeat, setOpShowHeat] = useState(false);
   const [demo, setDemo] = useState(false);
   const [focus, setFocus] = useState<{ zones: number[]; site: number | null } | null>(null);
   const [activeReplay, setActiveReplay] = useState<{ id: string; title: string; initialT?: number } | null>(null);
@@ -260,8 +265,9 @@ export default function Home() {
     setAbilities(next);
   }
 
-  const { marks, heat } = useMemo(() => {
-    if (!tm || !map || !team || !index) return { marks: [] as Mark[], heat: null };
+  const { marks, heat, opCounts } = useMemo(() => {
+    const emptyOp = { sightings: 0, kills: 0 };
+    if (!tm || !map || !team || !index) return { marks: [] as Mark[], heat: null, opCounts: emptyOp };
     if (tab === "utility") {
       const marks: Mark[] = filtered.map((p) => {
         const pl = index.placeables[p[0]];
@@ -275,25 +281,36 @@ export default function Home() {
         };
       });
       const heat = buildHeat(filtered.map((p) => [p[4], p[5]]), map, HEAT_RGB);
-      return { marks, heat };
+      return { marks, heat, opCounts: emptyOp };
     }
     if (tab === "operator") {
       const s: Side = side === "both" ? "defender" : side;
       const op = tm.op.sides[s];
-      if (!op) return { marks: [], heat: null };
+      if (!op) return { marks: [], heat: null, opCounts: emptyOp };
       const marks: Mark[] = [];
-      op.windows.forEach((w, wi) =>
-        w.points.forEach(([x, y, aggr]) =>
+      const heatPts: [number, number][] = [];
+      let sightings = 0;
+      op.windows.forEach((w, wi) => {
+        if (!(wi === 0 ? opWin020 : opWin2040)) return;
+        w.points.forEach(([x, y, aggr]) => {
+          if (opStyle === "aggressive" && aggr !== 1) return;
+          if (opStyle === "passive" && aggr !== 0) return;
+          sightings += 1;
+          heatPts.push([x, y]);
           marks.push({
             x, y, color: WINDOW_COLOURS[wi], shape: aggr ? "dot" : "ring", r: 4,
             tip: `Operator holder at ${w.window}\n${aggr ? "Aggressive (further forward than 75% of players)" : "Passive"}`,
-          }),
-        ),
-      );
-      op.kills.forEach(([x, y, t]) =>
-        marks.push({ x, y, color: KILL_COLOUR, shape: "cross", r: 4, tip: `Operator kill at ${t.toFixed(0)} s` }),
-      );
-      return { marks, heat: null };
+          });
+        });
+      });
+      const kills = opShowKills ? op.kills.length : 0;
+      if (opShowKills) {
+        op.kills.forEach(([x, y, t]) =>
+          marks.push({ x, y, color: KILL_COLOUR, shape: "cross", r: 4, tip: `Operator kill at ${t.toFixed(0)} s` }),
+        );
+      }
+      const opHeat = opShowHeat ? buildHeat(heatPts, map, HEAT_RGB) : null;
+      return { marks, heat: opHeat, opCounts: { sightings, kills } };
     }
     if (tab === "tells") {
       const tellsList = (tm.tells.tells ?? []).filter((tl) => Boolean(map.zones[tl.zone]));
@@ -325,7 +342,7 @@ export default function Home() {
           tip,
         };
       });
-      return { marks, heat: null };
+      return { marks, heat: null, opCounts: emptyOp };
     }
     if (tab === "predict") {
       const sides: Side[] = side === "both" ? ["defender", "attacker"] : [side];
@@ -342,10 +359,10 @@ export default function Home() {
           });
         }
       }
-      return { marks, heat: null };
+      return { marks, heat: null, opCounts: emptyOp };
     }
-    return { marks: [], heat: null };
-  }, [tab, tm, map, filtered, side, team, index, demo, ctx, mapName, focus]);
+    return { marks: [], heat: null, opCounts: emptyOp };
+  }, [tab, tm, map, filtered, side, team, index, demo, ctx, mapName, focus, opWin020, opWin2040, opStyle, opShowKills, opShowHeat]);
 
   function onCard(c: Card) {
     if (c.type === "tell") setTab("tells");
@@ -405,6 +422,21 @@ export default function Home() {
   const hasC9GC = index.teams.some((t) => t.id === "3429");
   const byTotalRounds = (t: { maps: Record<string, number> }) => Object.values(t.maps).reduce((a, b) => a + b, 0);
   const topOpponent = [...index.teams.filter((t) => t.c9gcOpponent)].sort((a, b) => byTotalRounds(b) - byTotalRounds(a))[0] ?? null;
+  const prepCompare = teamRef.isC9
+    ? {
+        options: [...index.teams.filter((t) => !t.isC9 && t.c9gcOpponent)]
+          .sort((a, b) => byTotalRounds(b) - byTotalRounds(a))
+          .slice(0, 2),
+        defaultId: null as string | null,
+      }
+    : {
+        options: [...index.teams.filter((t) => t.isC9)].sort((a, b) => {
+          if (a.id === "3429") return -1;
+          if (b.id === "3429") return 1;
+          return byTotalRounds(b) - byTotalRounds(a);
+        }),
+        defaultId: teamRef.c9gcOpponent && hasC9GC ? "3429" : null,
+      };
   const catAllChecked = index.placeables
     .map((p, i) => ({ p, i }))
     .filter(({ p }) => p.category === utilCat)
@@ -643,6 +675,47 @@ export default function Home() {
             )}
           </>
         )}
+        {tab === "operator" && (
+          <>
+            <section>
+              <h3>Sighting windows</h3>
+              <div className="chips">
+                <button
+                  type="button"
+                  className={opWin020 ? "chip on" : "chip"}
+                  aria-pressed={opWin020}
+                  onClick={() => setOpWin020((v) => !v)}
+                >
+                  0–20 s
+                </button>
+                <button
+                  type="button"
+                  className={opWin2040 ? "chip on" : "chip"}
+                  aria-pressed={opWin2040}
+                  onClick={() => setOpWin2040((v) => !v)}
+                >
+                  20–40 s
+                </button>
+              </div>
+            </section>
+            <section>
+              <h3>Positioning</h3>
+              <div className="seg" role="group" aria-label="Operator positioning style">
+                {([["all", "All"], ["aggressive", "Aggressive"], ["passive", "Passive"]] as ["all" | "aggressive" | "passive", string][]).map(([val, lbl]) => (
+                  <button
+                    type="button"
+                    key={val}
+                    className={opStyle === val ? "on" : ""}
+                    aria-pressed={opStyle === val}
+                    onClick={() => setOpStyle(val)}
+                  >
+                    {lbl}
+                  </button>
+                ))}
+              </div>
+            </section>
+          </>
+        )}
         {tab !== "prep" && (
           <section>
             <h3>Layers</h3>
@@ -651,6 +724,12 @@ export default function Home() {
                 <label className="check"><input type="checkbox" checked={showHeat} onChange={(e) => setShowHeat(e.target.checked)} /> Heatmap</label>
                 <label className="check"><input type="checkbox" checked={showPoints} onChange={(e) => setShowPoints(e.target.checked)} /> Landings</label>
                 <label className="check"><input type="checkbox" checked={showRays} onChange={(e) => setShowRays(e.target.checked)} /> Aim rays (cast → landing)</label>
+              </>
+            )}
+            {tab === "operator" && (
+              <>
+                <label className="check"><input type="checkbox" checked={opShowKills} onChange={(e) => setOpShowKills(e.target.checked)} /> Operator kills (×)</label>
+                <label className="check"><input type="checkbox" checked={opShowHeat} onChange={(e) => setOpShowHeat(e.target.checked)} /> Sighting heatmap</label>
               </>
             )}
             <label className="check"><input type="checkbox" checked={showZones} onChange={(e) => setShowZones(e.target.checked)} /> Zone names</label>
@@ -674,7 +753,13 @@ export default function Home() {
         {!team ? (
           <div className="empty">{loadError ?? "Loading…"}</div>
         ) : tab === "prep" ? (
-          <PrepDossier team={team} ctx={ctx} onSelectMap={onPrepSelect} />
+          <PrepDossier
+            team={team}
+            ctx={ctx}
+            compareOptions={prepCompare.options}
+            defaultCompareId={prepCompare.defaultId}
+            onSelectMap={onPrepSelect}
+          />
         ) : !tm || !map ? (
           <div className="empty">{loadError ?? "Loading…"}</div>
         ) : (
@@ -698,12 +783,17 @@ export default function Home() {
                   {ev ? ` (${pct(new Set(filtered.map((p) => p[11])).size, ev.rounds)} of rounds)` : ""}
                 </span>
               )}
+              {tab === "operator" && (
+                <span className="n">
+                  n = {opCounts.sightings} sightings · {opCounts.kills} kills
+                </span>
+              )}
             </div>
             <div className="stage">
               <MapCanvas
                 map={map}
                 marks={marks}
-                heat={tab === "utility" && showHeat ? heat : null}
+                heat={(tab === "utility" && showHeat) || (tab === "operator" && opShowHeat) ? heat : null}
                 showRays={showRays}
                 showPoints={tab === "utility" ? showPoints : true}
                 showZones={showZones}
@@ -741,7 +831,16 @@ export default function Home() {
                   />
                 )}
                 {tab === "predict" && (
-                  <PredictPanel team={team} tm={tm} map={map} mapName={mapName!} ctx={ctx} onFocus={toggleFocus} onMap={setMapName} />
+                  <PredictPanel
+                    team={team}
+                    tm={tm}
+                    map={map}
+                    mapName={mapName!}
+                    ctx={ctx}
+                    focus={focus}
+                    onFocus={toggleFocus}
+                    onMap={setMapName}
+                  />
                 )}
               </div>
             </div>

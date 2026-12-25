@@ -13,13 +13,30 @@ interface PagesContext {
   next: () => Promise<Response>;
 }
 
+const SECURITY_HEADERS: Record<string, string> = {
+  "X-Content-Type-Options": "nosniff",
+  "X-Frame-Options": "DENY",
+  "Referrer-Policy": "no-referrer",
+  "X-Robots-Tag": "noindex, nofollow",
+};
+
+function withSecurityHeaders(headers: Headers): Headers {
+  for (const [name, value] of Object.entries(SECURITY_HEADERS)) {
+    headers.set(name, value);
+  }
+  return headers;
+}
+
 function unauthorized(): Response {
-  return new Response("TELLS Judge Preview — Authentication Required", {
-    status: 401,
-    headers: {
+  const headers = withSecurityHeaders(
+    new Headers({
       "WWW-Authenticate": 'Basic realm="TELLS Judge Login", charset="UTF-8"',
       "Cache-Control": "no-store",
-    },
+    }),
+  );
+  return new Response("TELLS Judge Preview — Authentication Required", {
+    status: 401,
+    headers,
   });
 }
 
@@ -64,7 +81,7 @@ export async function onRequest(context: PagesContext): Promise<Response> {
 
   const res = await context.next();
   // Prevent shared CDN/proxy caching of judge-protected assets or JSON data.
-  const headers = new Headers(res.headers);
+  const headers = withSecurityHeaders(new Headers(res.headers));
   headers.set("Cache-Control", "private, no-store");
   return new Response(res.body, {
     status: res.status,

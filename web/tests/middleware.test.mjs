@@ -24,6 +24,13 @@ async function invoke({ env = {}, auth, nextResponse } = {}) {
   return { res, nextCalls, body: await res.text() };
 }
 
+function assertSecurityHeaders(res, label) {
+  assert.equal(res.headers.get("X-Content-Type-Options"), "nosniff", `${label}: expected nosniff`);
+  assert.equal(res.headers.get("X-Frame-Options"), "DENY", `${label}: expected X-Frame-Options DENY`);
+  assert.equal(res.headers.get("Referrer-Policy"), "no-referrer", `${label}: expected Referrer-Policy no-referrer`);
+  assert.equal(res.headers.get("X-Robots-Tag"), "noindex, nofollow", `${label}: expected X-Robots-Tag noindex, nofollow`);
+}
+
 function assertUnauthorized(result, label) {
   assert.equal(result.res.status, 401, `${label}: expected 401`);
   assert.match(
@@ -32,6 +39,7 @@ function assertUnauthorized(result, label) {
     `${label}: missing Basic realm header`,
   );
   assert.equal(result.res.headers.get("Cache-Control"), "no-store", `${label}: expected no-store`);
+  assertSecurityHeaders(result.res, label);
   assert.equal(result.nextCalls, 0, `${label}: next() must not be called`);
 }
 
@@ -91,5 +99,6 @@ describe("Cloudflare judge auth middleware", () => {
     assert.equal(result.body, "judge-data");
     assert.equal(result.res.headers.get("Content-Type"), "application/json");
     assert.equal(result.res.headers.get("Cache-Control"), "private, no-store");
+    assertSecurityHeaders(result.res, "valid auth");
   });
 });

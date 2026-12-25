@@ -373,7 +373,18 @@ function habitLabel(h: Habit, team: TeamDoc, map: DecodedMap, ctx: NameCtx) {
   return `${who}: early set-up → ${map.zones[h.top]?.name}`;
 }
 
-export function PredictPanel({ team, tm, map, mapName, ctx, onFocus, onMap }: { team: TeamDoc; tm: TeamMap; map: DecodedMap; mapName: string; ctx: NameCtx; onFocus: (f: { zones: number[]; site: number | null }) => void; onMap: (m: string) => void }) {
+export function PredictPanel({
+  team, tm, map, mapName, ctx, focus, onFocus, onMap,
+}: {
+  team: TeamDoc;
+  tm: TeamMap;
+  map: DecodedMap;
+  mapName: string;
+  ctx: NameCtx;
+  focus?: { zones: number[]; site: number | null } | null;
+  onFocus: (f: { zones: number[]; site: number | null }) => void;
+  onMap: (m: string) => void;
+}) {
   const sides: Side[] = ["defender", "attacker"];
   return (
     <div>
@@ -412,14 +423,26 @@ export function PredictPanel({ team, tm, map, mapName, ctx, onFocus, onMap }: { 
           .slice()
           .sort((a, b) => b.k / b.n - a.k / a.n)
           .slice(0, 6)
-          .map((h, i) => (
-            <KBar key={`${s}${i}`} k={h.k} n={h.n} label={<><span className="side-tag">{sideWord(s)}</span> {habitLabel(h, team, map, ctx)}</>}
-              onClick={() => onFocus(h.kind === "plant" ? { zones: [], site: h.top } : { zones: [h.top], site: null })} />
-          )),
+          .map((h, i) => {
+            const active =
+              h.kind === "plant"
+                ? focus?.zones.length === 0 && focus?.site === h.top
+                : Boolean(focus?.site == null && focus?.zones.includes(h.top));
+            return (
+              <KBar
+                key={`${s}${i}`}
+                k={h.k}
+                n={h.n}
+                active={active}
+                label={<><span className="side-tag">{sideWord(s)}</span> {habitLabel(h, team, map, ctx)}</>}
+                onClick={() => onFocus(h.kind === "plant" ? { zones: [], site: h.top } : { zones: [h.top], site: null })}
+              />
+            );
+          }),
       )}
       <h4>Across maps</h4>
       <table className="mini">
-        <thead><tr><th>Map</th><th>Defence</th><th>Attack</th><th>Rounds</th></tr></thead>
+        <thead><tr><th>Map</th><th>Defence</th><th>Attack</th><th>WR</th><th>Rounds</th></tr></thead>
         <tbody>
           {Object.entries(team.maps)
             .sort((a, b) => b[1].evidence.all.rounds - a[1].evidence.all.rounds)
@@ -432,6 +455,7 @@ export function PredictPanel({ team, tm, map, mapName, ctx, onFocus, onMap }: { 
                 </td>
                 <td>{d.pi.defender ? Math.round(d.pi.defender.value * 100) : "–"}</td>
                 <td>{d.pi.attacker ? Math.round(d.pi.attacker.value * 100) : "–"}</td>
+                <td>{d.evidence.all.wins != null ? pct(d.evidence.all.wins, d.evidence.all.rounds) : "–"}</td>
                 <td>{d.evidence.all.rounds}</td>
               </tr>
             ))}

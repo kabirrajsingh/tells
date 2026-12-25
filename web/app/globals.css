@@ -244,6 +244,19 @@ table.mini tr.on td { color: #fff; background: var(--surface-2); }
 .prep-dossier { max-width: 1120px; }
 .prep-header { display: flex; justify-content: space-between; align-items: flex-start; gap: 16px; margin-bottom: 14px; }
 .prep-header h2 { margin: 0; font-size: 22px; }
+.prep-compare-row { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; margin-top: 8px; font-size: 12.5px; }
+.prep-compare-row .chip { padding: 3px 9px; font-size: 12px; }
+.prep-h2h-strip {
+  display: grid; grid-template-columns: repeat(auto-fit, minmax(190px, 1fr)); gap: 10px 14px;
+  background: var(--surface-1); border: 1px solid var(--line); border-radius: var(--radius);
+  padding: 10px 14px; margin-bottom: 14px;
+}
+.prep-h2h-item { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
+.prep-h2h-label { font-size: 11px; text-transform: uppercase; letter-spacing: 0.06em; color: var(--text-secondary); }
+.prep-h2h-value { font-size: 15px; font-weight: 700; color: var(--text-primary); font-variant-numeric: tabular-nums; }
+.prep-h2h-sub { font-size: 12px; color: var(--text-muted); font-variant-numeric: tabular-nums; }
+.edge-sub { display: block; font-size: 11px; color: var(--text-muted); font-weight: 400; font-variant-numeric: tabular-nums; }
+.print-only { display: none; }
 .prep-actions { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
 .prep-table-wrap { background: var(--surface-1); border: 1px solid var(--line); border-radius: var(--radius); overflow-x: auto; -webkit-overflow-scrolling: touch; margin-bottom: 18px; }
 .prep-table { width: 100%; border-collapse: collapse; font-size: 13px; font-variant-numeric: tabular-nums; }
@@ -289,12 +302,25 @@ table.mini tr.on td { color: #fff; background: var(--surface-2); }
 .label-grid canvas { max-width: 100%; height: auto !important; }
 
 @media print {
+  @page { margin: 12mm; }
   :root { color-scheme: light; --bg: #fff; --surface-1: #fff; --surface-2: #f6f8fa; --surface-3: #e8ecf1; --line: #d0d7de; --text-primary: #111827; --text-secondary: #374151; --text-muted: #6b7280; }
   .no-print { display: none !important; }
+  .print-only { display: block !important; font-size: 11px; margin-top: 2px; }
   .app { display: block; min-height: auto; }
   .centre { padding: 0; }
   .prep-table-wrap { overflow: visible; }
   .prep-cards-grid { grid-template-columns: 1fr 1fr; }
+  .prep-h2h-strip { break-inside: avoid; background: #f6f8fa !important; border-color: #d0d7de !important; }
+  .wr-good { color: #0f6b36 !important; }
+  .wr-bad { color: #b4233c !important; }
+  .bt-chip { color: #0b6b57 !important; background: #e6f6f2 !important; border-color: #8fd3c5 !important; }
+  .card-type { color: #1d4a7a !important; }
+  .prep-item.t-tell .card-type { color: #b8440e !important; }
+  .prep-item.t-antistrat .card-type { color: #b4233c !important; }
+  .prep-item.t-op_setup .card-type, .prep-item.t-op_ownership .card-type, .prep-item.t-op_duel .card-type { color: #0b6b57 !important; }
+  .prep-item.t-self_scout .card-type { color: #5b48c8 !important; }
+  .prep-agent-chip { background: #f0f4f8 !important; color: #1f2937 !important; border-color: #cbd5e1 !important; }
+  .pill { background: #eef2f6 !important; color: #111827 !important; border-color: #cbd5e1 !important; }
 }
 
 /* ---------- method page */
