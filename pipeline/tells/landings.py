@@ -8,7 +8,6 @@ grouped by game_id so rounds from the same match never leak across folds.
 from __future__ import annotations
 
 import math
-from dataclasses import dataclass
 
 import numpy as np
 
@@ -20,13 +19,22 @@ RIDGE_LAMBDA = 0.5
 ERROR_BIN_EDGES = (0.0, 3.0, 6.0, 10.0)
 
 
-@dataclass
 class ThrowModel:
-    ability: str
-    weights: np.ndarray
-    min_range_m: float = 1.0
-    max_range_m: float = 55.0
-    metrics: dict | None = None
+    """Fitted standardized ridge regression model predicting thrown utility landing distance."""
+
+    def __init__(
+        self,
+        ability: str,
+        weights: np.ndarray,
+        min_range_m: float = 1.0,
+        max_range_m: float = 55.0,
+        metrics: dict | None = None,
+    ) -> None:
+        self.ability = ability
+        self.weights = weights
+        self.min_range_m = min_range_m
+        self.max_range_m = max_range_m
+        self.metrics = metrics
 
 
 def build_features(dz: np.ndarray, v_fwd: np.ndarray, vz: np.ndarray, wall_dist_m: np.ndarray) -> np.ndarray:
@@ -48,23 +56,23 @@ def build_features(dz: np.ndarray, v_fwd: np.ndarray, vz: np.ndarray, wall_dist_
     ])
 
 
-def _fit_ridge(X: np.ndarray, y: np.ndarray, lam: float = RIDGE_LAMBDA) -> np.ndarray:
+def fit_ridge(x_mat: np.ndarray, y: np.ndarray, lam: float = RIDGE_LAMBDA) -> np.ndarray:
     """Standardized ridge regression (keeps intercept unpenalized and treats dz/dz^2/dz^3 fairly)."""
-    mu = X[:, 1:].mean(axis=0)
-    sd = X[:, 1:].std(axis=0)
+    mu = x_mat[:, 1:].mean(axis=0)
+    sd = x_mat[:, 1:].std(axis=0)
     sd = np.where(sd < 1e-8, 1.0, sd)
-    Xs = np.column_stack([np.ones(len(X)), (X[:, 1:] - mu) / sd])
-    reg = lam * np.eye(Xs.shape[1])
+    x_scaled = np.column_stack([np.ones(len(x_mat)), (x_mat[:, 1:] - mu) / sd])
+    reg = lam * np.eye(x_scaled.shape[1])
     reg[0, 0] = 0.0
-    ws = np.linalg.solve(Xs.T @ Xs + reg, Xs.T @ y)
+    ws = np.linalg.solve(x_scaled.T @ x_scaled + reg, x_scaled.T @ y)
     # Transform back to original feature scale
-    w = np.zeros(X.shape[1], dtype=float)
+    w = np.zeros(x_mat.shape[1], dtype=float)
     w[1:] = ws[1:] / sd
     w[0] = ws[0] - float(np.dot(w[1:], mu))
     return w
 
 
-def _error_bins(errs_m: np.ndarray) -> list[dict]:
+def error_bins(errs_m: np.ndarray) -> list[dict]:
     labels = ["0-3 m", "3-6 m", "6-10 m", "10 m+"]
     counts = [
         int(((errs_m >= 0.0) & (errs_m < 3.0)).sum()),
@@ -130,7 +138,7 @@ def fit_and_validate_throw_models(con, geo: dict) -> tuple[dict[str, ThrowModel]
         vz = velz / 100.0
         true_r_m = np.hypot(vx - px, vy - py) / 100.0
 
-        X = build_features(dz, v_fwd, vz, wd_m)
+        x_mat = build_features(dz, v_fwd, vz, wd_m)
 
         # 5-fold CV grouped by game_id (deterministic hash order)
         unique_games = sorted(set(game_ids.tolist()))
@@ -150,8 +158,8 @@ def fit_and_validate_throw_models(con, geo: dict) -> tuple[dict[str, ThrowModel]
             tr = ~te
             if tr.sum() < 15 or te.sum() == 0:
                 continue
-            w = _fit_ridge(X[tr], true_r_m[tr])
-            pr = np.clip(X[te] @ w, 1.0, max_r)
+            w = fit_ridge(x_mat[tr], true_r_m[tr])
+            pr = np.clip(x_mat[te] @ w, 1.0, max_r)
             px_te = px[te] + ux[te] * pr * 100.0
             py_te = py[te] + uy[te] * pr * 100.0
             pred_x[te] = px_te
@@ -169,7 +177,7 @@ def fit_and_validate_throw_models(con, geo: dict) -> tuple[dict[str, ThrowModel]
                     if zp == zv:
                         zone_hits += 1
 
-        w_full = _fit_ridge(X, true_r_m)
+        w_full = fit_ridge(x_mat, true_r_m)
         med_err = float(np.median(errs))
         med_base = float(np.median(base_errs))
         reduction = (1.0 - med_err / max(med_base, 1e-6)) * 100.0
@@ -189,7 +197,7 @@ def fit_and_validate_throw_models(con, geo: dict) -> tuple[dict[str, ThrowModel]
             "baselineErrM": round(med_base, 2),
             "reductionPct": round(reduction, 1),
             "zoneMatchPct": round(zone_match, 1),
-            "bins": _error_bins(errs),
+            "bins": error_bins(errs),
         }
         models[ab] = ThrowModel(ability=ab, weights=w_full, min_range_m=1.0, max_range_m=max_r, metrics=metrics)
         validation.append(metrics)
@@ -222,8 +230,8 @@ def predict_thrown(
     wd_m = wall_distance(occ, px, py, dx, dy, max_cm=4000.0) / 100.0
     v_fwd = (velx * ux + vely * uy) / 100.0
     vz = velz / 100.0
-    X = build_features(np.array([dz]), np.array([v_fwd]), np.array([vz]), np.array([wd_m]))
-    pred_r_m = float(np.clip((X @ model.weights)[0], model.min_range_m, model.max_range_m))
+    x_mat = build_features(np.array([dz]), np.array([v_fwd]), np.array([vz]), np.array([wd_m]))
+    pred_r_m = float(np.clip((x_mat @ model.weights)[0], model.min_range_m, model.max_range_m))
     pred_r_cm = pred_r_m * 100.0
     lx = float(px + ux * pred_r_cm)
     ly = float(py + uy * pred_r_cm)
@@ -292,7 +300,7 @@ def validate_trapwire(con, geo: dict) -> dict | None:
         "baselineErrM": round(med_base, 2),
         "reductionPct": round(reduction, 1),
         "zoneMatchPct": round(zone_match, 1),
-        "bins": _error_bins(sds),
+        "bins": error_bins(sds),
     }
     print(
         f"  [wire  GT] trapwire     : n={res['n']:4d} ({res['games']:3d} games) "

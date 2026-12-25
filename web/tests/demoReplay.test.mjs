@@ -1,0 +1,169 @@
+import assert from "node:assert/strict";
+import { buildSyntheticDemoReplay } from "../lib/demoReplay.ts";
+
+const ALLOWED_CLIP_KEYS = new Set(["round", "won", "events"]);
+const ALLOWED_EVENT_KEYS = new Set(["t", "side", "agent", "x", "y", "kind", "label"]);
+const FORBIDDEN_GRID_KEYS = [
+  "gameId",
+  "game_id",
+  "seriesId",
+  "series_id",
+  "playerId",
+  "player_id",
+  "teamId",
+  "team_id",
+  "matchId",
+  "match_id",
+  "roundNumber",
+  "round_no",
+  "timestamp",
+  "ts",
+];
+
+function makeSyntheticMap(singleSite = false) {
+  const w = 60;
+  const h = 40;
+  const cell = 100; // 1 m per cell in synthetic cm coordinates
+  const x0 = 0;
+  const y0 = 0;
+  const maskArr = new Uint8Array(w * h);
+
+  // Carve walkable corridors & rooms so non-walkable walls surround interior lanes.
+  for (let y = 4; y < h - 4; y++) {
+    for (let x = 4; x < w - 4; x++) {
+      const inMainLane = y >= 15 && y <= 24;
+      const inWestRoom = x >= 6 && x <= 18 && y >= 8 && y <= 32;
+      const inEastRoom = x >= 40 && x <= 53 && y >= 8 && y <= 32;
+      const inMidCross = x >= 25 && x <= 33 && y >= 6 && y <= 33;
+      if (inMainLane || inWestRoom || inEastRoom || inMidCross) {
+        maskArr[y * w + x] = 1;
+      }
+    }
+  }
+
+  const sites = singleSite
+    ? [{ name: "A", x: 4600, y: 1200 }]
+    : [
+        { name: "A", x: 4600, y: 1200 },
+        { name: "C", x: 4600, y: 2800 },
+      ];
+
+  return {
+    map: singleSite ? "synthetic-one-site" : "synthetic-haven",
+    games: 0,
+    cell,
+    x0,
+    y0,
+    w,
+    h,
+    density: "",
+    mask: "",
+    zoneGrid: "",
+    densityArr: new Uint8Array(w * h),
+    maskArr,
+    zoneArr: new Int16Array(w * h),
+    zones: [
+      { id: 0, name: "A Lobby", x: 2900, y: 1800 },
+      { id: 1, name: "C Door", x: 2900, y: 2600 },
+    ],
+    sites,
+    spawns: {
+      attacker: [1000, 2000],
+      defender: [4900, 2000],
+    },
+  };
+}
+
+function assertWalkable(map, evt, ctx) {
+  assert.ok(Number.isFinite(evt.x) && Number.isFinite(evt.y), `${ctx}: non-finite coordinates`);
+  const gx = Math.round((evt.x - map.x0) / map.cell);
+  const gy = Math.round((evt.y - map.y0) / map.cell);
+  assert.ok(
+    gx >= 0 && gy >= 0 && gx < map.w && gy < map.h,
+    `${ctx}: out of bounds (${gx}, ${gy}) for ${map.w}x${map.h}`,
+  );
+  assert.equal(
+    map.maskArr[gy * map.w + gx],
+    1,
+    `${ctx}: point (${evt.x}, ${evt.y}) -> cell (${gx}, ${gy}) is not walkable`,
+  );
+}
+
+function assertNoGridKeys(clip) {
+  for (const key of Object.keys(clip)) {
+    assert.ok(ALLOWED_CLIP_KEYS.has(key), `unexpected clip key: ${key}`);
+    assert.ok(!FORBIDDEN_GRID_KEYS.includes(key), `forbidden GRID key on clip: ${key}`);
+  }
+  for (const evt of clip.events) {
+    for (const key of Object.keys(evt)) {
+      assert.ok(ALLOWED_EVENT_KEYS.has(key), `unexpected event key: ${key}`);
+      assert.ok(!FORBIDDEN_GRID_KEYS.includes(key), `forbidden GRID key on event: ${key}`);
+    }
+  }
+}
+
+function runSuite() {
+  const map = makeSyntheticMap(false);
+  const tell = { agent: "omen", ability: "dark cover", zone: 0, site: 0 };
+
+  const first = buildSyntheticDemoReplay(map, tell);
+  const second = buildSyntheticDemoReplay(map, tell);
+
+  // 1. Determinism
+  assert.deepEqual(first, second, "buildSyntheticDemoReplay must be deterministic");
+  assert.equal(first.length, 1, "expected exactly one synthetic replay clip");
+
+  const clip = first[0];
+  // 2. Round label & win flag
+  assert.ok(clip.round.startsWith("Synthetic Demo"), `expected round to start with 'Synthetic Demo', got ${clip.round}`);
+  assert.equal(clip.won, true);
+
+  // 3. Zero raw GRID keys
+  assertNoGridKeys(clip);
+
+  // 4. Monotonic time ordering + strictly bounded walkable points
+  let prevT = -Infinity;
+  for (let i = 0; i < clip.events.length; i++) {
+    const evt = clip.events[i];
+    assert.ok(evt.t >= prevT, `events not sorted by time at index ${i}: ${evt.t} < ${prevT}`);
+    prevT = evt.t;
+    assertWalkable(map, evt, `event[${i}] (${evt.kind}/${evt.agent})`);
+  }
+
+  // 5. Exact cue + plant events
+  const cues = clip.events.filter((e) => e.kind === "cue");
+  const plants = clip.events.filter((e) => e.kind === "plant");
+  assert.equal(cues.length, 1, `expected exactly 1 cue event, got ${cues.length}`);
+  assert.equal(plants.length, 1, `expected exactly 1 plant event, got ${plants.length}`);
+  assert.equal(cues[0].agent, "omen");
+  assert.equal(cues[0].side, 0);
+  assert.equal(cues[0].label, "omen dark cover");
+  assert.equal(plants[0].side, 0);
+  assert.ok(plants[0].label.includes("A"), `expected plant label to include site A, got ${plants[0].label}`);
+
+  // Includes supporting tactical layers (positions, utility casts, kills)
+  assert.ok(clip.events.some((e) => e.kind === "pos"), "expected pos events");
+  assert.ok(clip.events.some((e) => e.kind === "cast"), "expected cast events");
+  assert.ok(clip.events.some((e) => e.kind === "kill"), "expected kill events");
+
+  // 6. Edge case: single-site map & out-of-range zone/site indices + empty agent/ability fallbacks
+  const singleSiteMap = makeSyntheticMap(true);
+  const fallbackClips = buildSyntheticDemoReplay(singleSiteMap, { agent: "", ability: "", zone: 99, site: 99 });
+  assert.equal(fallbackClips.length, 1);
+  assert.ok(fallbackClips[0].round.startsWith("Synthetic Demo"));
+  assertNoGridKeys(fallbackClips[0]);
+  for (let i = 0; i < fallbackClips[0].events.length; i++) {
+    assertWalkable(singleSiteMap, fallbackClips[0].events[i], `fallback[${i}]`);
+  }
+  const fbCues = fallbackClips[0].events.filter((e) => e.kind === "cue");
+  const fbPlants = fallbackClips[0].events.filter((e) => e.kind === "plant");
+  assert.equal(fbCues.length, 1);
+  assert.equal(fbCues[0].agent, "omen");
+  assert.equal(fbPlants.length, 1);
+
+  console.log(
+    `OK: demoReplay.test.mjs passed (${clip.events.length} walkable events, 1 cue, 1 plant, deterministic, zero GRID keys)`,
+  );
+}
+
+runSuite();

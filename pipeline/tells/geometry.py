@@ -8,7 +8,6 @@ from __future__ import annotations
 
 import json
 import math
-from dataclasses import dataclass, field
 from pathlib import Path
 
 import numpy as np
@@ -45,16 +44,28 @@ def box_blur(a: np.ndarray, r: int) -> np.ndarray:
     return s / (k * k)
 
 
-@dataclass
 class Occupancy:
-    map_name: str
-    x0: float
-    y0: float
-    w: int
-    h: int
-    density: np.ndarray            # float counts per cell (h, w)
-    mask: np.ndarray               # walkable cells (h, w) bool
-    dist_to_wall: np.ndarray = field(default=None)  # cells to nearest non-walkable cell (h, w)
+    """50 cm walkability and density grid derived from player footstep samples."""
+
+    def __init__(
+        self,
+        map_name: str,
+        x0: float,
+        y0: float,
+        w: int,
+        h: int,
+        density: np.ndarray,
+        mask: np.ndarray,
+        dist_to_wall: np.ndarray | None = None,
+    ) -> None:
+        self.map_name = map_name
+        self.x0 = x0
+        self.y0 = y0
+        self.w = w
+        self.h = h
+        self.density = density          # float counts per cell (h, w)
+        self.mask = mask                # walkable cells (h, w) bool
+        self.dist_to_wall = dist_to_wall  # cells to nearest non-walkable cell (h, w)
 
     def to_cell(self, x, y):
         return ((np.asarray(x) - self.x0) / CELL_CM).astype(int), ((np.asarray(y) - self.y0) / CELL_CM).astype(int)
@@ -74,11 +85,11 @@ def main_component(xs: np.ndarray, ys: np.ndarray, block_cm: float = 400.0) -> n
     they would stretch the drawn map. Label 4 m blocks with a simple flood fill and keep the biggest."""
     bx = np.floor((xs - xs.min()) / block_cm).astype(int)
     by = np.floor((ys - ys.min()) / block_cm).astype(int)
-    W, H = bx.max() + 1, by.max() + 1
-    cnt = np.zeros((H, W), dtype=np.int64)
+    grid_w, grid_h = bx.max() + 1, by.max() + 1
+    cnt = np.zeros((grid_h, grid_w), dtype=np.int64)
     np.add.at(cnt, (by, bx), 1)
     occ = cnt >= max(3, int(np.percentile(cnt[cnt > 0], 10)))
-    labels = np.zeros((H, W), dtype=np.int32)
+    labels = np.zeros((grid_h, grid_w), dtype=np.int32)
     best, best_size, cur = 0, 0, 0
     for sy, sx in zip(*np.nonzero(occ)):
         if labels[sy, sx]:
@@ -90,7 +101,7 @@ def main_component(xs: np.ndarray, ys: np.ndarray, block_cm: float = 400.0) -> n
             y, x = stack.pop()
             size += cnt[y, x]
             for ny, nx in ((y + 1, x), (y - 1, x), (y, x + 1), (y, x - 1)):
-                if 0 <= ny < H and 0 <= nx < W and occ[ny, nx] and not labels[ny, nx]:
+                if 0 <= ny < grid_h and 0 <= nx < grid_w and occ[ny, nx] and not labels[ny, nx]:
                     labels[ny, nx] = cur
                     stack.append((ny, nx))
         if size > best_size:
@@ -121,11 +132,11 @@ def build_occupancy(map_name: str, xs: np.ndarray, ys: np.ndarray, min_count: in
     mask[:2, :] = mask[-2:, :] = False
     mask[:, :2] = mask[:, -2:] = False
     occ = Occupancy(map_name, float(x0), float(y0), w, h, dens, mask)
-    occ.dist_to_wall = _distance_to_wall(mask)
+    occ.dist_to_wall = distance_to_wall(mask)
     return occ
 
 
-def _distance_to_wall(mask: np.ndarray, max_r: int = 40) -> np.ndarray:
+def distance_to_wall(mask: np.ndarray, max_r: int = 40) -> np.ndarray:
     dist = np.full(mask.shape, max_r, dtype=np.int16)
     dist[~mask] = 0
     frontier = ~mask
@@ -202,7 +213,7 @@ def wall_normal(occ: Occupancy, x: float, y: float) -> tuple[float, float]:
     return (nx / n, ny / n) if n > 1e-6 else (0.0, 0.0)
 
 
-def estimate_landing(occ: Occupancy, kind: str, px, py, pz, dx, dy, dz, max_range: float, eye_cm: float):
+def estimate_landing(occ: Occupancy, kind: str, px, py, dx, dy, dz, max_range: float, eye_cm: float):
     """Returns dict with landing (x, y), optional far anchor (x2, y2) for wires, and plausibility flags."""
     horiz = float(np.hypot(dx, dy))
     if kind == "wall":
@@ -245,7 +256,7 @@ def kmeans(points: np.ndarray, k: int, iters: int = 60, seed: int = 7) -> tuple[
     return c, lab
 
 
-def compass_names(centres: np.ndarray, origin: np.ndarray) -> list[str]:
+def compass_names(centres: np.ndarray) -> list[str]:
     """Name sites by where they sit on our drawn map (north = +y)."""
     if len(centres) == 1:
         return ["Site"]
@@ -261,15 +272,26 @@ def compass_names(centres: np.ndarray, origin: np.ndarray) -> list[str]:
     return names
 
 
-@dataclass
 class Zones:
-    centres: np.ndarray            # (k, 2) cm
-    names: list[str]
-    grid: np.ndarray               # (h, w) int16 zone id per cell, -1 off-map
-    sites: np.ndarray              # (s, 2)
-    site_names: list[str]
-    atk_spawn: np.ndarray
-    def_spawn: np.ndarray
+    """Voronoi callout zones, site centroids, and spawn references for a map."""
+
+    def __init__(
+        self,
+        centres: np.ndarray,
+        names: list[str],
+        grid: np.ndarray,
+        sites: np.ndarray,
+        site_names: list[str],
+        atk_spawn: np.ndarray,
+        def_spawn: np.ndarray,
+    ) -> None:
+        self.centres = centres          # (k, 2) cm
+        self.names = names
+        self.grid = grid                # (h, w) int16 zone id per cell, -1 off-map
+        self.sites = sites              # (s, 2)
+        self.site_names = site_names
+        self.atk_spawn = atk_spawn
+        self.def_spawn = def_spawn
 
     def zone_of(self, occ: Occupancy, x, y) -> np.ndarray:
         cx, cy = occ.to_cell(x, y)
@@ -338,7 +360,7 @@ def apply_callout_override(names: list[str], site_names: list[str], override: di
 def build_zones(occ: Occupancy, plants: np.ndarray, n_sites: int, atk_spawn: np.ndarray,
                 def_spawn: np.ndarray, k: int = 18, callout_override: dict | None = None) -> Zones:
     sites, _ = kmeans(plants, n_sites)
-    site_names = compass_names(sites, sites.mean(0))
+    site_names = compass_names(sites)
     ys, xs = np.nonzero(occ.mask)
     cells = np.stack([occ.x0 + (xs + 0.5) * CELL_CM, occ.y0 + (ys + 0.5) * CELL_CM], 1)
     sub = cells[:: max(1, len(cells) // 20000)]
@@ -348,7 +370,7 @@ def build_zones(occ: Occupancy, plants: np.ndarray, n_sites: int, atk_spawn: np.
         j = int(np.argmin(((centres - s) ** 2).sum(1)))
         centres[j] = s
     names = [_name_point(c, sites, site_names, atk_spawn, def_spawn) for c in centres]
-    names = _dedupe(names, centres, atk_spawn, def_spawn)
+    names = _dedupe(names, centres, atk_spawn)
     names, site_names = apply_callout_override(names, site_names, callout_override)
     lab = np.argmin(((cells[:, None, :] - centres[None]) ** 2).sum(-1), axis=1)
     grid = np.full((occ.h, occ.w), -1, dtype=np.int16)
@@ -356,11 +378,11 @@ def build_zones(occ: Occupancy, plants: np.ndarray, n_sites: int, atk_spawn: np.
     return Zones(centres, names, grid, sites, site_names, atk_spawn, def_spawn)
 
 
-def _name_point(p, sites, site_names, A, D) -> str:
+def _name_point(p, sites, site_names, atk_spawn, def_spawn) -> str:
     d = np.sqrt(((sites - p) ** 2).sum(1))
     order = np.argsort(d)
     s1 = order[0]
-    da, dd = np.linalg.norm(p - A), np.linalg.norm(p - D)
+    da, dd = np.linalg.norm(p - atk_spawn), np.linalg.norm(p - def_spawn)
     frac = da / (da + dd + 1e-9)   # 0 = attacker spawn, 1 = defender spawn
     if d[s1] < SITE_RADIUS_CM:
         return f"{site_names[s1]} Site"
@@ -381,7 +403,7 @@ def _compass(v) -> str:
     return _COMPASS[int(ang // 45)]
 
 
-def _dedupe(names, centres, A, D):
+def _dedupe(names, centres, atk_spawn):
     """Zones that share a name get a plain-word qualifier: outer/inner for pairs, a compass word otherwise."""
     out = list(names)
     groups: dict[str, list[int]] = {}
@@ -391,7 +413,7 @@ def _dedupe(names, centres, A, D):
         if len(idx) == 1:
             continue
         if len(idx) == 2:
-            idx.sort(key=lambda i: np.linalg.norm(centres[i] - A))
+            idx.sort(key=lambda zone_idx: np.linalg.norm(centres[zone_idx] - atk_spawn))
             tags = ["outer", "inner"]
         else:
             g = centres[idx].mean(0)

@@ -44,7 +44,7 @@ def _clean_callout_name(super_name: str, region_name: str) -> str:
     return f"{s} {r}"
 
 
-def _dedupe_zone_names(names: dict[str, str], zones: list[dict], atk_spawn: list[float]) -> dict[str, str]:
+def dedupe_zone_names(names: dict[str, str], zones: list[dict], atk_spawn: list[float]) -> dict[str, str]:
     groups: dict[str, list[dict]] = {}
     for z in zones:
         nm = names[str(z["id"])]
@@ -55,7 +55,10 @@ def _dedupe_zone_names(names: dict[str, str], zones: list[dict], atk_spawn: list
         if len(zs) <= 1:
             continue
         if len(zs) == 2:
-            zs_sorted = sorted(zs, key=lambda z: math.hypot(z["x"] - atk_spawn[0], z["y"] - atk_spawn[1]))
+            zs_sorted = sorted(
+                zs,
+                key=lambda zone_item: math.hypot(zone_item["x"] - atk_spawn[0], zone_item["y"] - atk_spawn[1]),
+            )
             out[str(zs_sorted[0]["id"])] = f"{nm} (outer)"
             out[str(zs_sorted[1]["id"])] = f"{nm} (inner)"
         else:
@@ -111,7 +114,10 @@ def build_map_override(map_doc: dict, api_callouts: list[dict]) -> dict:
     for s in map_doc["sites"]:
         real_s = site_map.get(s["name"], s["name"])
         # Find exact site zone centroid
-        best_z = min(map_doc["zones"], key=lambda z: math.hypot(z["x"] - s["x"], z["y"] - s["y"]))
+        best_z = min(
+            map_doc["zones"],
+            key=lambda zone_item: math.hypot(zone_item["x"] - s["x"], zone_item["y"] - s["y"]),
+        )
         if math.hypot(best_z["x"] - s["x"], best_z["y"] - s["y"]) < 150.0:
             zone_map[str(best_z["id"])] = f"{real_s} Site"
             used_site_ids.add(best_z["id"])
@@ -129,7 +135,7 @@ def build_map_override(map_doc: dict, api_callouts: list[dict]) -> dict:
         else:
             zone_map[str(zid)] = z["name"]
 
-    zone_map = _dedupe_zone_names(zone_map, map_doc["zones"], map_doc["spawns"]["attacker"])
+    zone_map = dedupe_zone_names(zone_map, map_doc["zones"], map_doc["spawns"]["attacker"])
     return {"map": map_doc["map"], "source": "valorant-api.com", "sites": site_map, "zones": zone_map}
 
 

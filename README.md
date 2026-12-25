@@ -79,7 +79,8 @@ Stack: Python 3.14, DuckDB, NumPy, PyArrow · Next.js 16, React 19, TypeScript, 
 git clone https://github.com/cloud9esports/stl-hackathon-2026-grid-starter.git ../stl-hackathon-2026-grid-starter
 make setup     # Python venv + npm install
 make data      # ingest → prepare → analyze (260,661 landings, 160 teams, 12 maps)
-make test      # 13 synthetic unit tests (no GRID data used)
+make test      # 21 synthetic unit tests (no GRID data used)
+node web/tests/demoReplay.test.mjs  # synthetic 2D demo replay checks (bounds, keys, determinism)
 make dev       # http://localhost:3000   (add ?demo=1 to hide non-Cloud9 names & replays)
 make web       # static export in web/out
 ```
@@ -100,6 +101,6 @@ make web       # static export in web/out
 | **Database tools** (DataGrip engine) | Exploring `data/tells.duckdb` with saved scouting queries | [`pipeline/queries/`](pipeline/queries) |
 | **Junie** | Project guidelines enforcing data licence & evidence rules | [`.junie/guidelines.md`](.junie/guidelines.md) |
 | **JetBrains Air** | Installed locally (`/Applications/Air.app`); workflow log & optional IDE session capture | [AI_SHOWCASE.md](AI_SHOWCASE.md) |
-| **Qodana** | Static analysis in CI + pytest + data-safety gate | [`qodana.yaml`](qodana.yaml), [`.github/workflows/qodana.yml`](.github/workflows/qodana.yml) |
+| **Qodana** | Static analysis in CI + pytest + data-safety gate (**0 Critical, 0 High, 0 Moderate** across 115 inspections) | [`qodana.yaml`](qodana.yaml), [`.github/workflows/qodana.yml`](.github/workflows/qodana.yml), [`docs/img/qodana-report.png`](docs/img/qodana-report.png) |
 
 See [AI_SHOWCASE.md](AI_SHOWCASE.md) for the honest session-by-session log.

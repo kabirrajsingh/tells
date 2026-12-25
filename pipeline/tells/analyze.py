@@ -168,7 +168,7 @@ def build_landings(con, geo, throw_models: dict):
             else:
                 res = estimate_landing(
                     occ, "wall" if spec["kind"] == "wall" else "floor",
-                    c["px"][i], c["py"][i], c["pz"][i],
+                    c["px"][i], c["py"][i],
                     c["dx"][i], c["dy"][i], c["dz"][i],
                     spec["max_range"], EYE_HEIGHT_CM,
                 )
@@ -223,8 +223,9 @@ def zone_samples(con, geo):
             WHERE s.map=$m AND s.t < 100""", {"m": m}).fetchnumpy()
         x, y = s["x"].astype(float), s["y"].astype(float)
         zone = zones.zone_of(occ, x, y)
-        A, D = zones.atk_spawn, zones.def_spawn
-        da = np.hypot(x - A[0], y - A[1]); dd = np.hypot(x - D[0], y - D[1])
+        atk_spawn, def_spawn = zones.atk_spawn, zones.def_spawn
+        da = np.hypot(x - atk_spawn[0], y - atk_spawn[1])
+        dd = np.hypot(x - def_spawn[0], y - def_spawn[1])
         frac_from_atk = da / (da + dd + 1e-9)
         fwd = np.where(s["side"] == "attacker", frac_from_atk, 1 - frac_from_atk)
         tbl = {k: s[k] for k in s}
@@ -318,7 +319,7 @@ def placements_for(con, team_id, m, players_idx):
     return out, patches, comps
 
 
-def placeable_cards(con, team_id, m, zones, players):
+def placeable_cards(con, team_id, m, zones):
     """Card type 1: 'Team places <ability> at <zone> in 60% of defence rounds (18/30)'."""
     cards = []
     for side in ("defender", "attacker"):
@@ -540,7 +541,7 @@ def backtest_team_map(con, team_id, m, zones, cards):
     return events
 
 
-def op_profile(con, team_id, m, zones, players_idx, players):
+def op_profile(con, team_id, m, zones, players_idx):
     out = {"sides": {}}
     cards = []
     for side in ("defender", "attacker"):
@@ -702,7 +703,7 @@ def build_round_replay(con, team_id, gid, rn, cue_agent, cue_ability, site_name)
     return {"round": f"R{rn}", "won": won_atk, "events": events[:45]}
 
 
-def tells_for(con, team_id, m, zones, players_idx):
+def tells_for(con, team_id, m, zones):
     """Card type 4: an early cue (a cast from/at a zone in the first 15 s) that predicts the plant site."""
     rounds = con.execute("""
         SELECT game_id, round_no, plant_x, plant_y FROM r WHERE map=$m AND atk_team_id=$t""",
@@ -820,8 +821,8 @@ def habits_for(con, team_id, m, zones, players_idx):
         for kind, pid, agent, ab, zl in chans:
             c = Counter(zl)
             top, k = c.most_common(1)[0]
-            K = len(zones.site_names) if kind == "plant" else k_zones
-            h = min(entropy_mm(list(c.values())) / math.log(K), 1.0)
+            n_classes = len(zones.site_names) if kind == "plant" else k_zones
+            h = min(entropy_mm(list(c.values())) / math.log(n_classes), 1.0)
             out.append({"kind": kind, "player": players_idx.get(pid, -1) if pid else -1, "agent": agent,
                         "ability": ab, "top": int(top) - 10000 if kind == "plant" else int(top),
                         "k": k, "n": len(zl), "hNorm": round(h, 3)})
@@ -836,7 +837,7 @@ def predictability(channels: list[dict]) -> float | None:
     return 1 - sum(c["hNorm"] * c["n"] for c in channels) / w
 
 
-def habit_text(ch, zones, side):
+def habit_text(ch, zones):
     if ch["kind"] == "plant":
         return f"plants {zones.site_names[ch['top']]}"
     if ch["kind"] == "placeable":
@@ -949,10 +950,10 @@ def main():
                   "defender": evidence(con, team_id, m, "defender")}
             if ev["all"]["rounds"] < 10:
                 continue
-            p_cards = placeable_cards(con, team_id, m, zones, players)
+            p_cards = placeable_cards(con, team_id, m, zones)
             as_cards = antistrat_cards(con, team_id, m, zones, p_cards)
-            op, op_cards = op_profile(con, team_id, m, zones, players_idx, players)
-            tell_cards, tell_info = tells_for(con, team_id, m, zones, players_idx)
+            op, op_cards = op_profile(con, team_id, m, zones, players_idx)
+            tell_cards, tell_info = tells_for(con, team_id, m, zones)
             habits = habits_for(con, team_id, m, zones, players_idx)
             combined_cards = p_cards + as_cards + op_cards + tell_cards
             bt_events = backtest_team_map(con, team_id, m, zones, combined_cards)
@@ -1014,7 +1015,7 @@ def main():
                            "setup": "An opponent who scouts this can pre-aim it."}[best["kind"]]
                 d["cards"].append({
                     "type": "self_scout", "side": s, "zone": best["top"] if best["kind"] != "plant" else None,
-                    "text": f"Self-scout: {who} {habit_text(best, zones, s)} in {best['k'] / best['n']:.0%} of "
+                    "text": f"Self-scout: {who} {habit_text(best, zones)} in {best['k'] / best['n']:.0%} of "
                             f"{side_word(s)} rounds on {{map}} ({best['k']}/{best['n']}). {counter}",
                     "k": best["k"], "n": best["n"], "strength": wilson_lb(best["k"], best["n"]) + 0.2,
                 })
@@ -1067,7 +1068,7 @@ def main():
                    "maps": {m: v["evidence"]["all"]["rounds"] for m, v in d["maps"].items()},
                    "c9gcOpponent": t in c9gc_opps}
                   for t, d in sorted(team_docs.items(), key=lambda kv: (not kv[1]["isC9"], kv[0] not in c9gc_opps,
-                                                                       -sum(v["evidence"]["all"]["rounds"] for v in kv[1]["maps"].values())))],
+                                                                       -sum(mv["evidence"]["all"]["rounds"] for mv in kv[1]["maps"].values())))],
         "c9gcOpponents": c9gc_opps,
     }
     dump(WEB_DATA_DIR / "index.json", index)

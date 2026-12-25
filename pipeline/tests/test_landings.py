@@ -8,19 +8,19 @@ import numpy as np
 
 from tells.geometry import (
     Occupancy,
-    _distance_to_wall,
     apply_callout_override,
+    distance_to_wall,
     point_to_segment_dist,
     wall_distance,
 )
-from tells.landings import _error_bins, _fit_ridge, build_features
+from tells.landings import build_features, error_bins, fit_ridge
 
 
 def _room(w_cells=120, h_cells=40) -> Occupancy:
     mask = np.zeros((h_cells, w_cells), bool)
     mask[5:-5, 5:-5] = True
     occ = Occupancy("syn", 0.0, 0.0, w_cells, h_cells, mask.astype(float), mask)
-    occ.dist_to_wall = _distance_to_wall(mask)
+    occ.dist_to_wall = distance_to_wall(mask)
     return occ
 
 
@@ -49,9 +49,9 @@ def test_ridge_throw_model_converges_on_synthetic_arc():
     wd = rng.uniform(10.0, 35.0, size=n)
     # True synthetic range ~ quadratic in dz + linear in v_fwd + mild noise
     true_r = 18.0 + 35.0 * dz - 40.0 * dz * dz + 0.9 * v_fwd + rng.normal(0, 0.8, size=n)
-    X = build_features(dz, v_fwd, vz, wd)
-    w = _fit_ridge(X[:240], true_r[:240])
-    pred = X[240:] @ w
+    x_mat = build_features(dz, v_fwd, vz, wd)
+    w = fit_ridge(x_mat[:240], true_r[:240])
+    pred = x_mat[240:] @ w
     med_err = float(np.median(np.abs(pred - true_r[240:])))
     base_err = float(np.median(np.abs(true_r[240:] - np.median(true_r[:240]))))
     assert med_err < 1.2
@@ -60,7 +60,7 @@ def test_ridge_throw_model_converges_on_synthetic_arc():
 
 def test_error_bins_sum_correctly():
     errs = np.array([0.5, 2.9, 3.0, 5.8, 6.1, 9.9, 10.0, 15.2])
-    bins = _error_bins(errs)
+    bins = error_bins(errs)
     assert [b["count"] for b in bins] == [2, 2, 2, 2]
     assert sum(b["count"] for b in bins) == len(errs)
 
@@ -76,7 +76,7 @@ def test_apply_callout_override():
 
 
 def test_callout_dedupe_and_site_match():
-    from tells.build_callouts import _dedupe_zone_names, match_sites
+    from tells.build_callouts import dedupe_zone_names, match_sites
     grid_sites = [{"name": "West", "x": -2500, "y": -9200}, {"name": "East", "x": 6400, "y": -9300}]
     api = [
         {"superRegionName": "A", "regionName": "Site", "location": {"x": 6300, "y": -9200}},
@@ -84,5 +84,5 @@ def test_callout_dedupe_and_site_match():
     ]
     assert match_sites(grid_sites, api) == {"East": "A", "West": "C"}
     zones = [{"id": 0, "x": 100, "y": 100}, {"id": 1, "x": 500, "y": 100}]
-    deduped = _dedupe_zone_names({"0": "Mid Window", "1": "Mid Window"}, zones, [0, 0])
+    deduped = dedupe_zone_names({"0": "Mid Window", "1": "Mid Window"}, zones, [0, 0])
     assert deduped["0"] == "Mid Window (outer)" and deduped["1"] == "Mid Window (inner)"

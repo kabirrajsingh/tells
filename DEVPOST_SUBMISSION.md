@@ -1,6 +1,6 @@
 # Cloud9 × JetBrains: Sky's The Limit Hackathon 2026 — Devpost Submission Pack
 
-Copy-paste-ready Devpost submission text + tight **2:50 YouTube demo video script** for **TELLS** (Category 1 + Bonus: Best AI-Powered Workflow Story).
+Copy-paste-ready Devpost submission text + shipped **2:37 YouTube demo video** metadata & timeline for **TELLS** (Category 1 + Bonus: Best AI-Powered Workflow Story).
 
 ---
 
@@ -10,6 +10,7 @@ Copy-paste-ready Devpost submission text + tight **2:50 YouTube demo video scrip
 - **Tagline:** `See the habit before the round starts — visual VALORANT scouting backed by validated landing models.`
 - **Category:** **Category 1 — VALORANT / Game Changers: Tactical Scouting, Utility Placement & Operator Profiler**
 - **Bonus category:** **Best AI-Powered Workflow Story** *(link `https://github.com/kabirrajsingh/tells/blob/main/AI_SHOWCASE.md`)*
+- **Demo video (YouTube):** **`https://youtu.be/XMIl3wAKX8c`** (`2:37`, English SRT published, currently **Unlisted**) — *Reminder: Flip Unlisted → Public before final Devpost submit.*
 - **Public GitHub repo:** `https://github.com/kabirrajsingh/tells` *(MIT License, `.idea/`, `.run/`, `.junie/`, `qodana.yaml` committed; zero GRID data committed)*
 - **Testing access (fail-closed HTTP Basic Auth on Cloudflare Pages):**
   - URL: `https://tells-c9.pages.dev/`
@@ -54,14 +55,17 @@ Coaches spend hours scrubbing VODs to answer three simple questions before a mat
 
 ---
 
-## 2:50 Public YouTube Demo Video Script (`?demo=1`, no Riot art/music)
+## Shipped 2:37 YouTube Demo Video (`tells-c9-2026-v3.mp4`, `?demo=1`, no Riot art/music)
 
-| Time | Visual | Voiceover |
+**URL:** `https://youtu.be/XMIl3wAKX8c` *(English SRT published · currently **Unlisted** — flip **Unlisted → Public** before final Devpost submit).*
+
+| Time | Visual | Coverage |
 |---|---|---|
-| **0:00–0:15** | Open `TELLS` (`?demo=1&tab=utility`) on Haven | "Coaches spend hours scrubbing VODs to find where a Sentinel actually puts their tripwires. TELLS turns 856 pro matches into visual, evidenced scouting — no chatbot." |
-| **0:15–0:45** | Open `/method` → scroll `RayDiagram` + `ValidationChart` + `PIWinRateChart` | "GRID tells us where an ability was *cast*, not where it *landed*. So we built maps from 4 million footsteps, marched aim rays to walls, and trained 5-fold game-grouped throw models on 18,473 damage events — cutting error up to 78% with up to 82.5% exact zone match." |
-| **0:45–1:30** | Back to Haven `utility` → toggle `Sentinel (8)` / `Thrown (7)`, filter `Agent`, `Patch`, `Composition`, zoom into **A Site** / **C Site** | "Coaches filter by opponent, map, side, agent, composition, patch, player, and round time — and zoom right into chokepoints. Every number shows exact `k/n` evidence and a future-match backtest chip — like `Held 85% later`." |
-| **1:30–2:00** | Click `Tells` tab → hover Tell card → briefly show judge-login gate pill (or cut to blurred/authorized local replay clip note) | "Early cast cues predict the plant site, ranked by 90% Wilson lower bound so 13/14 beats 3/3. Behind the judge login, coaches can open event-based 2D replays of each Tell round." |
-| **2:00–2:20** | Click `Operator profile` → point out `0–20 s` vs `20–40 s` and aggressive vs passive | "The Operator profiler breaks down buy share by economy, primary holder, 0–20 s vs 20–40 s aggressive angles, and opening duels." |
-| **2:20–2:38** | Click `Match Prep` → click `Export Match Prep (PDF / Print)` + quick flash of `Cloud9 GC` Self-Scout | "Switch to Match Prep for a one-click PDF dossier with ATK/DEF win rates, Anti-strat cards, and Cloud9's own Predictability Index — because the most predictable attacking quartile loses 4.7 percentage points of round win rate." |
-| **2:38–2:50** | Show IntelliJ IDEA + Database tool DuckDB + JetBrains Air + `AI_SHOWCASE.md` + GitHub MIT repo | "Built with IntelliJ IDEA, DuckDB Database tools, Junie, JetBrains Air, and Qodana CI. MIT-licensed and zero raw data redistributed — check the repo and `AI_SHOWCASE.md`." |
+| **0:00–0:36** | Live Haven cold open + Thrown/Aim Rays on **A Lobby / A Long / A Site** | Visual-first scouting hook, Sentinel placeables + thrown landing rays, filters, exact `k/n` evidence, and future-match backtest chips |
+| **0:36–0:57** | **Operator Profiler** tab | Economy buy share (eco/half/full), primary holders, `0–20 s` vs `20–40 s` first sightings, aggressive/passive split, opening duels |
+| **0:57–1:30** | **Tells** tab + live **synthetic 2D Demo Replay** | Early cast cues ranked by 90% Wilson lower bound + interactive synthetic 2D execute preview in `?demo=1` (real match replays behind judge login) |
+| **1:30–1:52** | **Match Prep PDF** + **Cloud9 GC Self-Scout** | Printable opponent dossier, ATK/DEF win rates, Anti-strat cards, and Predictability Index self-scouting |
+| **1:52–2:07** | Live `/method` page | Footstep occupancy grids, ray marching, 5-fold game-grouped CV throw validation chart, and PI vs win-rate quartiles |
+| **2:07–2:20** | Terminal stdout capture | DuckDB SQL scouting queries, `pytest` synthetic unit tests, and `make check-data-safety` verification |
+| **2:20–2:32** | Real **Qodana HTML report** | Local `jetbrains/qodana-python-community:2026.3` inspection report inside the JetBrains toolchain |
+| **2:32–2:37** | Closing lockup | `TELLS`, public MIT repo, live URL, and Cloud9 × JetBrains 2026 attribution |

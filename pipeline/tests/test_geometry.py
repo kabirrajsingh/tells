@@ -4,7 +4,7 @@ import math
 import numpy as np
 
 from tells.analyze import entropy_mm, predictability, wilson_lb
-from tells.geometry import CELL_CM, Occupancy, _distance_to_wall, estimate_landing, main_component, march
+from tells.geometry import CELL_CM, Occupancy, distance_to_wall, estimate_landing, main_component, march
 
 
 def corridor(width_cm=600, length_cm=4000) -> Occupancy:
@@ -13,7 +13,7 @@ def corridor(width_cm=600, length_cm=4000) -> Occupancy:
     mask = np.zeros((h, w), bool)
     mask[10:10 + int(width_cm / CELL_CM), 10:10 + int(length_cm / CELL_CM)] = True
     occ = Occupancy("test", -10 * CELL_CM, -10 * CELL_CM, w, h, mask.astype(float), mask)
-    occ.dist_to_wall = _distance_to_wall(mask)
+    occ.dist_to_wall = distance_to_wall(mask)
     return occ
 
 
@@ -35,7 +35,7 @@ def test_march_respects_max_range():
 
 def test_trapwire_spans_corridor():
     occ = corridor(width_cm=600)
-    res = estimate_landing(occ, "wall", 1000, 100, 0, 0.6, 0.8, 0.0, 2500, 150)
+    res = estimate_landing(occ, "wall", 1000, 100, 0.6, 0.8, 0.0, 2500, 150)
     assert res["ok"]
     assert abs(res["y"] - 600) <= CELL_CM
     # wire runs along the wall normal back across the corridor
@@ -44,9 +44,9 @@ def test_trapwire_spans_corridor():
 
 def test_floor_placement_uses_pitch_and_cap():
     occ = corridor(length_cm=6000)
-    near = estimate_landing(occ, "floor", 500, 300, 0, 0.97, 0.0, -0.24, 800, 150)
+    near = estimate_landing(occ, "floor", 500, 300, 0.97, 0.0, -0.24, 800, 150)
     assert abs(near["range"] - 150 / 0.24 * 0.97) <= 20       # about 6 m
-    level = estimate_landing(occ, "floor", 500, 300, 0, 1.0, 0.0, 0.0, 800, 150)
+    level = estimate_landing(occ, "floor", 500, 300, 1.0, 0.0, 0.0, 800, 150)
     assert level["range"] == 800                              # capped
 
 
