@@ -15,15 +15,15 @@
 
 | View | What it answers |
 |---|---|
-| **Utility placement (8 Sentinel + 7 Thrown)** | Where do Cypher *Trapwire* & *Spycam*, Killjoy *Alarm bot*, *Turret* & *Nanoswarm*, Vyse *Shear* & *Razorvine*, and Chamber *Trademark* land — plus 7 damage-validated thrown/stall abilities (*Snake Bite, Incendiary, Hot Hands, Paint Shells, FRAG/ment, Mosh Pit, Shock Bolt*)? Includes a **round-time distribution profile (`Buy` / `0–20 s` / `20–40 s` / `40 s+`)**, filters by **category, agent, ability, side, patch, composition, player, round time, and round outcome (All / Won / Lost)**, **per-zone win-rate overlay**, aggregate-only heatmap toggle, and smooth **map zoom & pan**. |
-| **Operator profile** | Buy share by team buy (eco/half/full), holders, 0–20 s vs 20–40 s first sightings, aggressive vs passive split, opening duels, and kill map — with interactive **`0–20 s` / `20–40 s` window, Aggressive/Passive, Kill, and Sighting heatmap layer filters**. |
-| **Tells & 2D Round Replay** | Early cues that predict the plant site (*"Cloud9 GC's Omen uses dark cover from C Door in the first 15 s → C Site 93% (13/14; usually 41%) — Held 88% later (7/8)"*), with **visual base-rate lift markers (`+pp vs usual`)** on Tell bars, Wilson lower-bound ranking, chronological backtest chips, **1-click Tell cue/plant replay jumps**, **event-based 2D replay clips** behind the judge login (`RoundReplay` modal focus trap + arrow-key timeline scrubbing), and a **synthetic 2D demo preview** in `?demo=1` (zero raw GRID data). |
+| **Utility placement (8 Sentinel + 7 Thrown)** | Where do Cypher *Trapwire* & *Spycam*, Killjoy *Alarm bot*, *Turret* & *Nanoswarm*, Vyse *Shear* & *Razorvine*, and Chamber *Trademark* land — plus 7 damage-validated thrown/stall abilities (*Snake Bite, Incendiary, Hot Hands, Paint Shells, FRAG/ment, Mosh Pit, Shock Bolt*)? Includes a **round-time distribution profile (`Buy` / `0–20 s` / `20–40 s` / `40 s+`)**, **`By ability` round win-rate breakdown (`WR (w/r)`)**, filters by **category, agent, ability, side, patch, composition, player, round time, and round outcome (All / Won / Lost)**, **per-zone win-rate overlay**, aggregate-only heatmap toggle, and smooth **map zoom & pan** (mouse + keyboard **`+`/`−`/`0`**). |
+| **Operator profile** | Buy share by team buy (eco/half/full), holders, 0–20 s vs 20–40 s first sightings, **presence + clickable `0–20 s → 20–40 s` anchor/rotation summary**, aggressive vs passive split, opening duels, and kill map — with interactive **`0–20 s` / `20–40 s` window, Aggressive/Passive, Kill, and Sighting heatmap layer filters**. |
+| **Tells & 2D Round Replay** | Early cues that predict the plant site (*"Cloud9 GC's Omen uses dark cover from C Door in the first 15 s → C Site 93% (13/14; usually 41%) — Held 88% later (7/8)"*), with a **target-site filter (`All / A / B / C`) syncing map arrows & list**, **visual base-rate lift markers (`+pp vs usual`)** on Tell bars (**`+pp` lift in map tooltips**), Wilson lower-bound ranking, chronological backtest chips, **1-click Tell cue/plant replay jumps**, **event-based 2D replay clips** behind the judge login (`RoundReplay` modal focus trap + arrow-key timeline scrubbing), and a **synthetic 2D demo preview** in `?demo=1` (zero raw GRID data). |
 | **Predictability / Self-scout** | The **Predictability Index** (0–100, Miller–Madow entropy) per map and side with percentiles across all team-map profiles and a **`MapPIChart` SVG (PI vs WR across maps)**. Empirical check: least-predictable attacking quartiles win **55.5%** vs **50.8%** for the most predictable (**+4.7 pp**). |
 | **Match Prep Dossier (PDF / Print / Markdown)** | Full opponent map-pool table with **Head-to-Head comparison vs. Cloud9 GC / Cloud9** (map veto **Pick/Ban WR edge**), **interactive sorting**, **Core Agents**, ATK/DEF win rates, PI scores, and top 3 highest-evidence cards per map (including **Anti-strat** cards), with high-contrast **Export Match Prep (PDF / Print)** and **Copy Markdown Brief**. |
 | **Methodology (`/method`)** | Ray/throw diagrams, held-out error IQR chart, **error-distribution bins**, **all-15 ability geometric plausibility table**, chronological backtest, PI vs win-rate quartiles, and **39-tournament dataset coverage**. |
 | **Callout Labeller (`/label`)** | Dev-only tool to rename auto-generated compass zones on all 12 maps to real VALORANT callouts, with **JSON import**, **edit reset**, and export to `pipeline/tells/callouts/<map>.json`. |
 
-*Accessibility: WAI-ARIA keyboard tablist navigation (`ArrowLeft`/`ArrowRight`/`Home`/`End`), skip link, live status region, and `RoundReplay` modal focus trap with arrow-key timeline scrubbing.*
+*Accessibility: WAI-ARIA keyboard tablist navigation (`ArrowLeft`/`ArrowRight`/`Home`/`End`), keyboard map zoom (`+`/`−`/`0`), `prefers-reduced-motion` support, skip link, live status region, and `RoundReplay` modal focus trap with arrow-key timeline scrubbing.*
 
 ## Empirical validation (18,473 held-out ground-truth damage events)
 
@@ -76,7 +76,7 @@ pipeline/tells/geometry.py   → 50 cm occupancy grids, zones, callout overrides
 pipeline/tells/landings.py   → standardized ridge throw models (5-fold game-grouped CV) + trapwire GT check
 pipeline/tells/analyze.py    → backtest, PI vs WR, anti-strat, 2D replay clips → web/public/data/ (32 MB)
         ▼
-web/  Next.js 16 static export (incl. extracted pure web/lib/prep.ts helpers) + Cloudflare Pages Functions HTTP Basic Auth (functions/_middleware.ts)
+web/  Next.js 16 static export (incl. pure web/lib/prep.ts & web/lib/scouting.ts helpers) + Cloudflare Pages Functions HTTP Basic Auth (functions/_middleware.ts) & robots.txt (Disallow: /)
 ```
 
 Stack: Python 3.14, DuckDB, NumPy, PyArrow · Next.js 16, React 19, TypeScript, Canvas 2D, SVG.
@@ -88,7 +88,7 @@ Stack: Python 3.14, DuckDB, NumPy, PyArrow · Next.js 16, React 19, TypeScript, 
 ```bash
 make test                                                             # 21 synthetic Python unit tests (no GRID data used)
 make check-data-safety                                                # confirms zero licensed data files are tracked in git
-cd web && npm ci && npm test && npm run typecheck && npm run build    # 5 web test suites (demoReplay, format, heat, middleware, prep) + strict TS + static export in web/out
+cd web && npm ci && npm test && npm run typecheck && npm run build    # 6 web test suites (demoReplay, format, heat, middleware, prep, scouting) + strict TS + static export in web/out
 ```
 
 **Full data rebuild** (requires local licensed GRID clone *next to* this repo, or `STL_DATA_DIR`):
@@ -101,7 +101,7 @@ make dev       # http://localhost:3000   (add ?demo=1 to hide non-Cloud9 names &
 make web       # static export in web/out
 ```
 
-**Judge-login hosting (Cloudflare Pages — live):** `https://tells-c9.pages.dev/` (deployed from `web/out` with `web/functions/_middleware.ts` and encrypted env vars `JUDGE_USER` / `JUDGE_PASS`; fails closed with HTTP `401` if unset and sets `Cache-Control: private, no-store` on authenticated responses). Judge credentials are shared privately via Devpost testing instructions, never committed to git.
+**Judge-login hosting (Cloudflare Pages — live):** `https://tells-c9.pages.dev/` (deployed from `web/out` with `web/functions/_middleware.ts` and encrypted env vars `JUDGE_USER` / `JUDGE_PASS`; fails closed with HTTP `401` if unset, sets `Cache-Control: private, no-store` on authenticated responses, and ships defense-in-depth `web/public/robots.txt` with `Disallow: /`). Judge credentials are shared privately via Devpost testing instructions, never committed to git.
 
 ## Data and licence
 

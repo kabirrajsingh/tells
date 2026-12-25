@@ -10,6 +10,7 @@ import { loadIndex, loadMap, loadTeam } from "@/lib/data";
 import { buildSyntheticDemoReplay } from "@/lib/demoReplay";
 import { agentTitle, fillText, mapTitle, type NameCtx, pct, teamAliases, teamName } from "@/lib/format";
 import { buildHeat } from "@/lib/heat";
+import { filterTellsBySite, tellLiftPp } from "@/lib/scouting";
 import { ABILITY_COLOURS, ABILITY_SHAPES, HEAT_RGB, KILL_COLOUR, WINDOW_COLOURS } from "@/lib/style";
 import type { Card, DecodedMap, IndexDoc, Side, TeamDoc } from "@/lib/types";
 
@@ -50,6 +51,7 @@ export default function Home() {
   const [opShowHeat, setOpShowHeat] = useState(false);
   const [demo, setDemo] = useState(false);
   const [focus, setFocus] = useState<{ zones: number[]; site: number | null } | null>(null);
+  const [tellSiteFilter, setTellSiteFilter] = useState<number | null>(null);
   const [activeReplay, setActiveReplay] = useState<{ id: string; title: string; initialT?: number } | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [loadError, setLoadError] = useState<string | null>(null);
@@ -129,6 +131,7 @@ export default function Home() {
         setCompFilter("all");
         setOutcomeFilter("all");
         setFocus(null);
+        setTellSiteFilter(null);
         setActiveReplay(null);
       })
       .catch(() => {
@@ -151,6 +154,7 @@ export default function Home() {
         if (!cancelled) setLoadError(`Could not load map geometry for ${mapTitle(mapName)}.`);
       });
     setFocus(null);
+    setTellSiteFilter(null);
     setPatchFilter("all");
     setCompFilter("all");
     setActiveReplay(null);
@@ -314,10 +318,12 @@ export default function Home() {
       return { marks, heat: opHeat, opCounts: { sightings, kills } };
     }
     if (tab === "tells") {
-      const tellsList = (tm.tells.tells ?? []).filter((tl) => Boolean(map.zones[tl.zone]));
+      const tellsList = filterTellsBySite(tm.tells.tells, tellSiteFilter).filter((tl) => Boolean(map.zones[tl.zone]));
       const tipsByZone = new Map<number, string[]>();
       for (const tl of tellsList) {
-        const line = `${fillText(tl.text, team, mapName!, ctx)} (${tl.k}/${tl.n})`;
+        const lift = tellLiftPp(tl.k, tl.n, tl.base);
+        const liftTag = ` (${lift > 0 ? `+${lift}` : lift} pp vs usual)`;
+        const line = `${fillText(tl.text, team, mapName!, ctx)} (${tl.k}/${tl.n})${liftTag}`;
         if (!tipsByZone.has(tl.zone)) tipsByZone.set(tl.zone, []);
         tipsByZone.get(tl.zone)!.push(line);
       }
@@ -332,10 +338,12 @@ export default function Home() {
               ? focus!.zones.includes(tl.zone)
               : focus!.site === tl.site
         );
+        const lift = tellLiftPp(tl.k, tl.n, tl.base);
+        const liftTag = ` (${lift > 0 ? `+${lift}` : lift} pp vs usual)`;
         const zoneLines = tipsByZone.get(tl.zone) ?? [];
         const tip = zoneLines.length > 1
           ? `${z.name} (${zoneLines.length} tells)\n${zoneLines.join("\n")}`
-          : `${fillText(tl.text, team, mapName!, ctx)}\n${tl.k}/${tl.n} rounds`;
+          : `${fillText(tl.text, team, mapName!, ctx)}\n${tl.k}/${tl.n} rounds${liftTag}`;
         return {
           x: z.x, y: z.y, x2: st?.x, y2: st?.y, color: "#e76624", shape: "dot" as const, r: 5,
           arrow: true,
@@ -363,11 +371,13 @@ export default function Home() {
       return { marks, heat: null, opCounts: emptyOp };
     }
     return { marks: [], heat: null, opCounts: emptyOp };
-  }, [tab, tm, map, filtered, side, team, index, demo, ctx, mapName, focus, opWin020, opWin2040, opStyle, opShowKills, opShowHeat]);
+  }, [tab, tm, map, filtered, side, team, index, demo, ctx, mapName, focus, tellSiteFilter, opWin020, opWin2040, opStyle, opShowKills, opShowHeat]);
 
   function onCard(c: Card) {
-    if (c.type === "tell") setTab("tells");
-    else if (c.type.startsWith("op_")) setTab("operator");
+    if (c.type === "tell") {
+      setTellSiteFilter(null);
+      setTab("tells");
+    } else if (c.type.startsWith("op_")) setTab("operator");
     else if (c.type === "predictability" || c.type === "self_scout") setTab("predict");
     else setTab("utility");
     setSide(c.side);
@@ -822,6 +832,14 @@ export default function Home() {
                   n = {opCounts.sightings} sightings · {opCounts.kills} kills
                 </span>
               )}
+              {tab === "tells" && (tm.tells.tells?.length ?? 0) > 0 && (
+                <span className="n">
+                  n = {filterTellsBySite(tm.tells.tells, tellSiteFilter).length} tells
+                  {tellSiteFilter != null && map.sites[tellSiteFilter]
+                    ? ` · ${map.sites[tellSiteFilter].name} Site`
+                    : ""}
+                </span>
+              )}
             </div>
             <div className="stage">
               <MapCanvas
@@ -854,6 +872,7 @@ export default function Home() {
                     ctx={ctx}
                     activeZones={focus?.zones ?? []}
                     onZone={toggleZoneFocus}
+                    onFocusZones={(zs) => setFocus({ zones: zs, site: null })}
                   />
                 )}
                 {tab === "tells" && (
@@ -861,6 +880,8 @@ export default function Home() {
                     tm={tm} team={team} map={map} mapName={mapName!} ctx={ctx} demo={demo}
                     focus={focus}
                     onFocus={toggleFocus}
+                    siteFilter={tellSiteFilter}
+                    onSiteFilter={setTellSiteFilter}
                     onReplay={(id, title) => setActiveReplay({ id, title })}
                   />
                 )}

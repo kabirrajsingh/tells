@@ -433,9 +433,30 @@ export default function MapCanvas({
     dragRef.current = null;
   }
 
+  function onKeyDown(e: React.KeyboardEvent<HTMLDivElement>) {
+    if (e.ctrlKey || e.metaKey || e.altKey) return;
+    if (e.key === "+" || e.key === "=") {
+      e.preventDefault();
+      applyZoom(zoom * 1.25);
+    } else if (e.key === "-" || e.key === "_") {
+      e.preventDefault();
+      applyZoom(zoom / 1.25);
+    } else if (e.key === "0") {
+      e.preventDefault();
+      resetView();
+    }
+  }
+
   return (
     <div ref={wrapRef} className="map-wrap">
-      <div className="map-stage" style={{ width: cw, height: ch, overflow: "hidden" }}>
+      <div
+        className="map-stage"
+        style={{ width: cw, height: ch, overflow: "hidden" }}
+        tabIndex={0}
+        role="group"
+        aria-label={`Interactive map ${map.map}. Use plus, minus, or zero to zoom.`}
+        onKeyDown={onKeyDown}
+      >
         <canvas
           ref={canvasRef}
           style={{ cursor: zoom > 1 ? "grab" : "default" }}

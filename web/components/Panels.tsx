@@ -3,6 +3,13 @@
 import { useEffect, useMemo, useState } from "react";
 import Link from "next/link";
 import { agentTitle, fillText, mapTitle, type NameCtx, pct, playerName, sideWord } from "@/lib/format";
+import {
+  filterTellsBySite,
+  summarizeOperatorSide,
+  summarizeUtilityByAbility,
+  summarizeUtilityTiming,
+  tellLiftPp,
+} from "@/lib/scouting";
 import { KILL_COLOUR, WINDOW_COLOURS } from "@/lib/style";
 import type { Card, DecodedMap, Evidence, Habit, IndexDoc, PlacementRow, Side, TeamDoc, TeamMap } from "@/lib/types";
 
@@ -216,20 +223,8 @@ export function UtilityPanel({
   const overallWins = [...overallRounds.values()].filter((w) => w === 1).length;
   const zones = [...byZone.entries()].sort((a, b) => b[1].size - a[1].size).slice(0, 8);
   const n = evidence?.rounds ?? overallRounds.size;
-  const byAb = index.placeables.map((pl, i) => ({ pl, k: placements.filter((p) => p[0] === i).length }));
-  const phaseCounts = [
-    { label: "Buy", k: 0 },
-    { label: "0–20 s", k: 0 },
-    { label: "20–40 s", k: 0 },
-    { label: "40 s+", k: 0 },
-  ];
-  for (const p of placements) {
-    const t = p[2];
-    if (t < 0) phaseCounts[0].k += 1;
-    else if (t < 20) phaseCounts[1].k += 1;
-    else if (t < 40) phaseCounts[2].k += 1;
-    else phaseCounts[3].k += 1;
-  }
+  const abilities = summarizeUtilityByAbility(placements, index.placeables);
+  const timing = summarizeUtilityTiming(placements);
   const totalPlacements = placements.length;
   return (
     <div>
@@ -262,27 +257,31 @@ export function UtilityPanel({
       })}
       <h4>By ability</h4>
       <ul className="plain">
-        {byAb.filter((a) => a.k).map(({ pl, k }) => (
-          <li key={pl.id}>
-            {pl.label} ({pl.agent}): <b>{k}</b>{" "}
-            <small>{pl.kind === "thrown" ? "throw model" : pl.kind === "wall" ? "wall ray" : "floor ray"}</small>
-          </li>
-        ))}
+        {abilities.map((a) => {
+          const kindLabel = a.kind === "thrown" ? "throw model" : a.kind === "wall" ? "wall ray" : "floor ray";
+          return (
+            <li key={a.id}>
+              {a.label} ({a.agent}): <b>{a.casts}</b>
+              {a.rounds >= 3 ? <span className="ab-wr">{pct(a.wins, a.rounds)} WR ({a.wins}/{a.rounds})</span> : null}{" "}
+              <small>{kindLabel}</small>
+            </li>
+          );
+        })}
       </ul>
       {totalPlacements > 0 && (
         <>
           <h4>Timing profile <small>{totalPlacements} landings</small></h4>
           <div className="timing-bars" aria-label="Placement timing across round phases">
-            {phaseCounts.map((ph) => (
-              <div key={ph.label} className="timing-row">
+            {timing.map((ph) => (
+              <div key={ph.id} className="timing-row">
                 <span className="timing-label">{ph.label}</span>
                 <div className="timing-track" aria-hidden="true">
                   <div
                     className="timing-fill"
-                    style={{ width: `${ph.k > 0 ? Math.max((ph.k / totalPlacements) * 100, 2) : 0}%` }}
+                    style={{ width: `${ph.casts > 0 ? Math.max(ph.share * 100, 2) : 0}%` }}
                   />
                 </div>
-                <span className="timing-num">{ph.k}/{totalPlacements} <span>{pct(ph.k, totalPlacements)}</span></span>
+                <span className="timing-num">{ph.casts}/{totalPlacements} <span>{pct(ph.casts, totalPlacements)}</span></span>
               </div>
             ))}
           </div>
@@ -297,7 +296,7 @@ export function UtilityPanel({
 }
 
 export function OperatorPanel({
-  tm, team, map, side, ctx, activeZones, onZone,
+  tm, team, map, side, ctx, activeZones, onZone, onFocusZones,
 }: {
   tm: TeamMap;
   team: TeamDoc;
@@ -306,12 +305,41 @@ export function OperatorPanel({
   ctx: NameCtx;
   activeZones?: number[];
   onZone?: (z: number) => void;
+  onFocusZones?: (zones: number[]) => void;
 }) {
   const op = tm.op.sides[side];
   if (!op) return <p className="muted">No {sideWord(side).toLowerCase()} rounds on this map.</p>;
+  const opSum = summarizeOperatorSide(op);
+  const shift = opSum.shift;
+  const fromName = shift ? (map.zones[shift.fromZone]?.name ?? `Zone ${shift.fromZone}`) : "";
+  const toName = shift ? (map.zones[shift.toZone]?.name ?? `Zone ${shift.toZone}`) : "";
   const buys = ["full", "half", "eco"].filter((b) => op.byBuy[b]);
   return (
     <div>
+      <div className="op-summary">
+        <div className="op-stat">
+          <div className="op-stat-k">Op presence</div>
+          <div className="op-stat-v">{pct(opSum.opRounds, opSum.totalRounds)}</div>
+          <div className="op-stat-sub">{opSum.opRounds}/{opSum.totalRounds} rds</div>
+        </div>
+        {shift ? (
+          <button
+            type="button"
+            className="op-stat"
+            onClick={() => onFocusZones?.(shift.kind === "anchor" ? [shift.fromZone] : [shift.fromZone, shift.toZone])}
+          >
+            <div className="op-stat-k">0–20 → 20–40 s</div>
+            <div className="op-stat-v">{shift.kind === "anchor" ? "Holds" : "Rotates"}</div>
+            <div className="op-stat-sub">{shift.kind === "anchor" ? fromName : `${fromName} → ${toName}`}</div>
+          </button>
+        ) : (
+          <div className="op-stat">
+            <div className="op-stat-k">0–20 → 20–40 s</div>
+            <div className="op-stat-v">–</div>
+            <div className="op-stat-sub">Need ≥3 rds/window</div>
+          </div>
+        )}
+      </div>
       <h4>Buys an Operator <small>{sideWord(side).toLowerCase()}, by team buy</small></h4>
       {buys.map((b) => (
         <KBar key={b} k={op.byBuy[b].op} n={op.byBuy[b].rounds} label={`${b === "full" ? "Full buy" : b === "half" ? "Half / force" : "Eco"} rounds`} />
@@ -357,7 +385,7 @@ export function OperatorPanel({
 }
 
 export function TellsPanel({
-  tm, team, map, mapName, ctx, demo, focus, onFocus, onReplay,
+  tm, team, map, mapName, ctx, demo, focus, onFocus, siteFilter, onSiteFilter, onReplay,
 }: {
   tm: TeamMap;
   team: TeamDoc;
@@ -367,10 +395,15 @@ export function TellsPanel({
   demo: boolean;
   focus?: { zones: number[]; site: number | null } | null;
   onFocus: (f: { zones: number[]; site: number | null }) => void;
+  siteFilter?: number | null;
+  onSiteFilter?: (site: number | null) => void;
   onReplay?: (replayId: string, title: string) => void;
 }) {
   const t = tm.tells;
   const plants = Object.entries(t.plants ?? {}).sort((a, b) => b[1] - a[1]);
+  const allTells = t.tells ?? [];
+  const activeSite = siteFilter ?? null;
+  const visibleTells = filterTellsBySite(t.tells, activeSite);
   return (
     <div>
       <h4>Where they hit <small>{t.rounds ?? 0} attack rounds</small></h4>
@@ -389,9 +422,39 @@ export function TellsPanel({
         );
       })}
       <h4>Tells <small>early cue (first 15 s) → plant site</small></h4>
-      {!t.tells?.length && <p className="muted">No cue clears the bar here (n ≥ 6, ≥ 60%, and 1.25× the usual rate).</p>}
-      {t.tells?.map((tl, i) => {
-        const liftPp = tl.n > 0 ? Math.round((tl.k / tl.n - tl.base) * 100) : 0;
+      {map.sites.length > 0 && allTells.length > 0 && (
+        <div className="tell-site-filter" role="group" aria-label="Filter tells by target site">
+          <button
+            type="button"
+            className={activeSite == null ? "chip on" : "chip"}
+            aria-pressed={activeSite == null}
+            onClick={() => onSiteFilter?.(null)}
+          >
+            All <small>{allTells.length}</small>
+          </button>
+          {map.sites.map((s, idx) => {
+            const count = filterTellsBySite(allTells, idx).length;
+            const active = activeSite === idx;
+            return (
+              <button
+                key={s.name}
+                type="button"
+                className={active ? "chip on" : "chip"}
+                aria-pressed={active}
+                onClick={() => onSiteFilter?.(active ? null : idx)}
+              >
+                {s.name} <small>{count}</small>
+              </button>
+            );
+          })}
+        </div>
+      )}
+      {!allTells.length && <p className="muted">No cue clears the bar here (n ≥ 6, ≥ 60%, and 1.25× the usual rate).</p>}
+      {allTells.length > 0 && !visibleTells.length && activeSite != null && (
+        <p className="muted">No tells for {map.sites[activeSite]?.name ?? "this"} Site.</p>
+      )}
+      {visibleTells.map((tl, i) => {
+        const liftPp = tellLiftPp(tl.k, tl.n, tl.base);
         const liftText = `${liftPp > 0 ? "+" : ""}${liftPp} pp vs usual`;
         return (
           <div key={i} className="tell-item">
