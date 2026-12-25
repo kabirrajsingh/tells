@@ -56,6 +56,7 @@ export default function Home() {
   const [ready, setReady] = useState(false);
   const wantReplayRef = useRef(false);
   const wantReplayTimeRef = useRef<number | undefined>(undefined);
+  const tabRefs = useRef<Partial<Record<Tab, HTMLButtonElement | null>>>({});
 
   useEffect(() => {
     loadIndex()
@@ -453,9 +454,35 @@ export default function Home() {
     !windows.has("20-40") ||
     !catAllChecked;
   const hasFocus = Boolean(focus && (focus.zones.length > 0 || focus.site != null));
+  const tabItems: [Tab, string][] = [
+    ["utility", "Utility placement"],
+    ["operator", "Operator profile"],
+    ["tells", "Tells"],
+    ["predict", teamRef.isC9 ? "Self-scout & predictability" : "Predictability"],
+    ["prep", "Match Prep"],
+  ];
+  function onTabKeyDown(e: React.KeyboardEvent<HTMLButtonElement>, idx: number) {
+    let nextIdx: number | null = null;
+    if (e.key === "ArrowRight") nextIdx = (idx + 1) % tabItems.length;
+    else if (e.key === "ArrowLeft") nextIdx = (idx - 1 + tabItems.length) % tabItems.length;
+    else if (e.key === "Home") nextIdx = 0;
+    else if (e.key === "End") nextIdx = tabItems.length - 1;
+    if (nextIdx == null) return;
+    e.preventDefault();
+    const [nextId] = tabItems[nextIdx];
+    selectTab(nextId);
+    tabRefs.current[nextId]?.focus();
+  }
+  const activeTabLabel = tabItems.find(([id]) => id === tab)?.[1] ?? tab;
+  const activeSideLabel = side === "both" ? "both sides" : side === "attacker" ? "attack" : "defence";
+  const liveStatus =
+    tab === "prep"
+      ? `${teamName(teamRef, ctx)} · ${activeTabLabel}`
+      : `${teamName(teamRef, ctx)}${mapName ? ` on ${mapTitle(mapName)}` : ""} · ${activeTabLabel} · ${activeSideLabel}`;
 
   return (
     <div className="app">
+      <a href="#main-workspace" className="skip-link">Skip to scouting workspace</a>
       <header className="topbar no-print">
         <div className="brand">
           <span className="logo">TELLS</span>
@@ -737,18 +764,25 @@ export default function Home() {
         )}
       </aside>
 
-      <main className="centre">
+      <main id="main-workspace" className="centre" tabIndex={-1}>
         <nav className="tabs no-print" role="tablist" aria-label="Scouting views">
-          {([
-            ["utility", "Utility placement"],
-            ["operator", "Operator profile"],
-            ["tells", "Tells"],
-            ["predict", teamRef.isC9 ? "Self-scout & predictability" : "Predictability"],
-            ["prep", "Match Prep"],
-          ] as [Tab, string][]).map(([id, label]) => (
-            <button type="button" role="tab" aria-selected={tab === id} key={id} className={tab === id ? "on" : ""} onClick={() => selectTab(id)}>{label}</button>
+          {tabItems.map(([id, label], idx) => (
+            <button
+              ref={(el) => { tabRefs.current[id] = el; }}
+              type="button"
+              role="tab"
+              aria-selected={tab === id}
+              tabIndex={tab === id ? 0 : -1}
+              key={id}
+              className={tab === id ? "on" : ""}
+              onClick={() => selectTab(id)}
+              onKeyDown={(e) => onTabKeyDown(e, idx)}
+            >
+              {label}
+            </button>
           ))}
         </nav>
+        <div className="sr-only" aria-live="polite" aria-atomic="true">{liveStatus}</div>
         {loadError && <div className="error-banner" role="alert">{loadError}</div>}
         {!team ? (
           <div className="empty">{loadError ?? "Loading…"}</div>

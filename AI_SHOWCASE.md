@@ -137,3 +137,14 @@ A running log of how TELLS is built with AI coding agents and JetBrains tools: p
 - **Operator layer filters & Predictability WR:** Added `0–20 s` / `20–40 s` sighting window chips, `All`/`Aggressive`/`Passive` positioning filter, `Operator kills (×)` and `Sighting heatmap` layer toggles, and `n = X sightings · Y kills` evidence pill in [`page.tsx`](web/app/page.tsx). Added `WR` column and active habit focus in [`Panels.tsx`](web/components/Panels.tsx) `PredictPanel`.
 - **Callout Labeller & tests:** Added `?demo=1` link preservation, dark text halos (offsetting zone labels below site circles to avoid overlap), responsive canvas sizing, `Reset (N edits)`, and validated `Import JSON` in [`web/app/label/page.tsx`](web/app/label/page.tsx). Added [`web/tests/heat.test.mjs`](web/tests/heat.test.mjs) (`11/11` web tests passing across 4 suites).
 - **Screenshots refreshed (`?demo=1`):** Updated `prep.png`, `operator.png`, `self-scout.png`, and `qodana-ci.png` (showing 6/6 consecutive green GitHub Actions runs).
+
+### Session 4d · 25 Dec 2026 · Tactical lift visuals, WAI-ARIA a11y, pure prep helpers & repo metadata
+
+**Agent:** Antigravity CLI session (recorded candidly — *not* credited as a JetBrains Air run; `pipeline/` Python files left untouched so Qodana `QDPY-263.9295` `0/0/0` stays intact).
+- **Visual tactical depth (`web/components/Panels.tsx`, `web/app/globals.css`):**
+  - Added gold vertical base-rate tick markers on Tell `KBar` tracks + `+pp vs usual` lift pills (`TellsPanel`).
+  - Added 4-phase **Timing profile** mini-bars (`Buy`, `0–20 s`, `20–40 s`, `40 s+`) to `UtilityPanel`.
+  - Added interactive inline SVG **`MapPIChart`** scatter plot above `Across maps` in `PredictPanel` (clickable dots plotting PI vs WR with active/extreme map labels and `<title>` tooltips).
+- **WAI-ARIA keyboard & focus polish (`page.tsx`, `RoundReplay.tsx`):** Added skip link (`#main-workspace`), roving `tabIndex` arrow-key tablist navigation (`ArrowLeft`/`ArrowRight`/`Home`/`End`), polite live status region (safe under `?demo=1`), `Tab`/`Shift+Tab` focus trap inside `RoundReplay`, and `ArrowLeft`/`ArrowRight` timeline scrubbing (`±2 s`).
+- **Pure helpers & test coverage (`web/lib/prep.ts`, `web/tests/prep.test.mjs`):** Extracted Match Prep WR/delta/sort/H2H/Markdown logic into pure `web/lib/prep.ts` with 6 unit tests covering `edgePp`, `computeH2HSummary`, `sortMetric`, and `?demo=1` Markdown redaction (`17/17` web tests passing across 5 suites).
+- **Historical doc & GitHub metadata polish:** Added current Dec 2026 shipped-status banners to `PLAN.md` and `HANDOFF.md` (preserving 27 Nov history below), configured GitHub repo About homepage (`https://tells-c9.pages.dev/`) + topics, visually re-verified Callout Labeller zone-label offsets (`desktop-label-v3.png`), and refreshed `docs/img/{utility,tells,self-scout}.png`.

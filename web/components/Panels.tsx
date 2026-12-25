@@ -7,13 +7,34 @@ import { KILL_COLOUR, WINDOW_COLOURS } from "@/lib/style";
 import type { Card, DecodedMap, Evidence, Habit, IndexDoc, PlacementRow, Side, TeamDoc, TeamMap } from "@/lib/types";
 
 /** k of n with a proportion bar. The count is always printed: no stat without its sample size. */
-export function KBar({ k, n, label, onClick, active }: { k: number; n: number; label?: React.ReactNode; onClick?: () => void; active?: boolean }) {
+export function KBar({
+  k, n, label, marker, markerTitle, onClick, active,
+}: {
+  k: number;
+  n: number;
+  label?: React.ReactNode;
+  marker?: number;
+  markerTitle?: string;
+  onClick?: () => void;
+  active?: boolean;
+}) {
   const p = n ? k / n : 0;
+  const markerLeft = marker != null ? Math.max(0, Math.min(100, marker * 100)) : null;
   const body = (
     <>
       {label && <div className="kbar-label">{label}</div>}
       <div className="kbar-row">
-        <div className="kbar-track"><div className="kbar-fill" style={{ width: `${Math.max(p * 100, 1.5)}%` }} /></div>
+        <div className="kbar-track">
+          <div className="kbar-fill" style={{ width: `${Math.max(p * 100, 1.5)}%` }} />
+          {markerLeft != null && (
+            <div
+              className="kbar-marker"
+              style={{ left: `${markerLeft}%` }}
+              title={markerTitle}
+              aria-hidden="true"
+            />
+          )}
+        </div>
         <div className="kbar-num">{k}/{n} <span>{pct(k, n)}</span></div>
       </div>
     </>
@@ -196,6 +217,20 @@ export function UtilityPanel({
   const zones = [...byZone.entries()].sort((a, b) => b[1].size - a[1].size).slice(0, 8);
   const n = evidence?.rounds ?? overallRounds.size;
   const byAb = index.placeables.map((pl, i) => ({ pl, k: placements.filter((p) => p[0] === i).length }));
+  const phaseCounts = [
+    { label: "Buy", k: 0 },
+    { label: "0–20 s", k: 0 },
+    { label: "20–40 s", k: 0 },
+    { label: "40 s+", k: 0 },
+  ];
+  for (const p of placements) {
+    const t = p[2];
+    if (t < 0) phaseCounts[0].k += 1;
+    else if (t < 20) phaseCounts[1].k += 1;
+    else if (t < 40) phaseCounts[2].k += 1;
+    else phaseCounts[3].k += 1;
+  }
+  const totalPlacements = placements.length;
   return (
     <div>
       <h4>Where it lands <small>rounds with ≥1 landing in the zone</small></h4>
@@ -234,6 +269,25 @@ export function UtilityPanel({
           </li>
         ))}
       </ul>
+      {totalPlacements > 0 && (
+        <>
+          <h4>Timing profile <small>{totalPlacements} landings</small></h4>
+          <div className="timing-bars" aria-label="Placement timing across round phases">
+            {phaseCounts.map((ph) => (
+              <div key={ph.label} className="timing-row">
+                <span className="timing-label">{ph.label}</span>
+                <div className="timing-track" aria-hidden="true">
+                  <div
+                    className="timing-fill"
+                    style={{ width: `${ph.k > 0 ? Math.max((ph.k / totalPlacements) * 100, 2) : 0}%` }}
+                  />
+                </div>
+                <span className="timing-num">{ph.k}/{totalPlacements} <span>{pct(ph.k, totalPlacements)}</span></span>
+              </div>
+            ))}
+          </div>
+        </>
+      )}
       <p className="fine">
         Placeables use aim-ray marching (trapwires capped at 8 m, floor items capped at 8–10 m); thrown utility uses a
         5-fold CV ridge throw model fitted to damage ground truth. See <Link href="/method">How it works</Link>.
@@ -336,32 +390,45 @@ export function TellsPanel({
       })}
       <h4>Tells <small>early cue (first 15 s) → plant site</small></h4>
       {!t.tells?.length && <p className="muted">No cue clears the bar here (n ≥ 6, ≥ 60%, and 1.25× the usual rate).</p>}
-      {t.tells?.map((tl, i) => (
-        <div key={i} className="tell-item">
-          <KBar
-            k={tl.k}
-            n={tl.n}
-            label={fillText(tl.text, team, mapName, ctx)}
-            active={Boolean(focus?.zones.includes(tl.zone) && focus.site === tl.site)}
-            onClick={() => onFocus({ zones: [tl.zone], site: tl.site })}
-          />
-          {tl.replayId && onReplay && (
-            demo ? (
-              <div className="tell-replay-row">
+      {t.tells?.map((tl, i) => {
+        const liftPp = tl.n > 0 ? Math.round((tl.k / tl.n - tl.base) * 100) : 0;
+        const liftText = `${liftPp > 0 ? "+" : ""}${liftPp} pp vs usual`;
+        return (
+          <div key={i} className="tell-item">
+            <KBar
+              k={tl.k}
+              n={tl.n}
+              marker={tl.base}
+              markerTitle={`Usual site rate: ${Math.round(tl.base * 100)}%`}
+              label={
+                <>
+                  {fillText(tl.text, team, mapName, ctx)}
+                  {tl.n > 0 && (
+                    <span className={`tell-lift${liftPp <= 0 ? " flat" : ""}`}>{liftText}</span>
+                  )}
+                </>
+              }
+              active={Boolean(focus?.zones.includes(tl.zone) && focus.site === tl.site)}
+              onClick={() => onFocus({ zones: [tl.zone], site: tl.site })}
+            />
+            {tl.replayId && onReplay && (
+              demo ? (
+                <div className="tell-replay-row">
+                  <button type="button" className="replay-btn" onClick={() => onReplay(tl.replayId!, fillText(tl.text, team, mapName, ctx))}>
+                    Watch 2D demo replay
+                  </button>
+                  <span className="replay-note">synthetic preview</span>
+                </div>
+              ) : (
                 <button type="button" className="replay-btn" onClick={() => onReplay(tl.replayId!, fillText(tl.text, team, mapName, ctx))}>
-                  Watch 2D demo replay
+                  Watch 2D replay
                 </button>
-                <span className="replay-note">synthetic preview</span>
-              </div>
-            ) : (
-              <button type="button" className="replay-btn" onClick={() => onReplay(tl.replayId!, fillText(tl.text, team, mapName, ctx))}>
-                Watch 2D replay
-              </button>
-            )
-          )}
-        </div>
-      ))}
-      <p className="fine">Cue = an ability cast by that agent from that zone between −3 s and 15 s. “Usually” is the site’s share of all attack rounds.</p>
+              )
+            )}
+          </div>
+        );
+      })}
+      <p className="fine">Cue = an ability cast by that agent from that zone between −3 s and 15 s. Gold tick = usual site rate across all attack rounds.</p>
     </div>
   );
 }
@@ -371,6 +438,161 @@ function habitLabel(h: Habit, team: TeamDoc, map: DecodedMap, ctx: NameCtx) {
   const who = `${agentTitle(h.agent)} (${playerName(team, h.player, ctx)})`;
   if (h.kind === "placeable") return `${who}: ${h.ability} → ${map.zones[h.top]?.name}`;
   return `${who}: early set-up → ${map.zones[h.top]?.name}`;
+}
+
+interface ScatterPoint {
+  map: string;
+  pi: number;
+  wr: number;
+  wins: number;
+  rounds: number;
+}
+
+function paddedBounds(vals: number[], pad: number, minSpan: number): [number, number] {
+  let lo = Math.max(0, Math.floor((Math.min(...vals) - pad) / 5) * 5);
+  let hi = Math.min(100, Math.ceil((Math.max(...vals) + pad) / 5) * 5);
+  if (hi - lo < minSpan) {
+    const mid = (lo + hi) / 2;
+    lo = Math.max(0, Math.floor(mid - minSpan / 2));
+    hi = Math.min(100, lo + minSpan);
+    if (hi - lo < minSpan) lo = Math.max(0, hi - minSpan);
+  }
+  return [lo, hi];
+}
+
+function MapPIChart({
+  points, mapName, onMap,
+}: {
+  points: ScatterPoint[];
+  mapName: string;
+  onMap: (m: string) => void;
+}) {
+  const W = 260;
+  const H = 138;
+  const padL = 28;
+  const padR = 12;
+  const padT = 14;
+  const padB = 22;
+  const pw = W - padL - padR;
+  const ph = H - padT - padB;
+
+  const [xLo, xHi] = paddedBounds(points.map((p) => p.pi * 100), 5, 20);
+  const [yLo, yHi] = paddedBounds(points.map((p) => p.wr * 100), 5, 25);
+
+  const toX = (piPct: number) => padL + ((piPct - xLo) / (xHi - xLo)) * pw;
+  const toY = (wrPct: number) => padT + ph - ((wrPct - yLo) / (yHi - yLo)) * ph;
+
+  const xMid = Math.round((xLo + xHi) / 2);
+  const yMid = Math.round((yLo + yHi) / 2);
+  const show50 = yLo <= 50 && 50 <= yHi;
+  const y50 = toY(50);
+
+  const highWR = [...points].sort((a, b) => b.wr - a.wr)[0];
+  const lowWR = [...points].sort((a, b) => a.wr - b.wr)[0];
+  const mostPI = [...points].sort((a, b) => b.pi - a.pi)[0];
+  const labeled = new Set<string>([mapName, highWR.map, lowWR.map, mostPI.map]);
+
+  const ordered = [...points].sort((a, b) => (a.map === mapName ? 1 : b.map === mapName ? -1 : 0));
+
+  return (
+    <div className="pi-scatter">
+      <svg
+        viewBox={`0 0 ${W} ${H}`}
+        role="group"
+        aria-label="Map predictability versus win rate scatter plot. Click or press Enter on a map dot to switch maps."
+      >
+        <rect x={padL} y={padT} width={pw} height={ph} fill="#0d1117" stroke="#1e2733" strokeWidth={0.75} />
+        {[xLo, xMid, xHi].map((xv) => (
+          <line key={`vx-${xv}`} x1={toX(xv)} y1={padT} x2={toX(xv)} y2={padT + ph} stroke="#1a222d" strokeWidth={0.75} />
+        ))}
+        {[yLo, yMid, yHi].map((yv) => (
+          <line key={`hy-${yv}`} x1={padL} y1={toY(yv)} x2={padL + pw} y2={toY(yv)} stroke="#1a222d" strokeWidth={0.75} />
+        ))}
+        {show50 && (
+          <line
+            x1={padL}
+            y1={y50}
+            x2={padL + pw}
+            y2={y50}
+            stroke="#5a687c"
+            strokeWidth={0.9}
+            strokeDasharray="3 3"
+          />
+        )}
+        <text x={padL + 4} y={padT + 9} fill="#5fd3b8" fontSize="7" fontWeight="600">
+          Hard to read · Winning
+        </text>
+        <text x={padL + pw - 4} y={padT + ph - 4} fill="#e15b79" fontSize="7" fontWeight="600" textAnchor="end">
+          Predictable · Losing
+        </text>
+        <text x={padL - 4} y={padT + 5} fill="#8794a6" fontSize="7" textAnchor="end">{yHi}%</text>
+        {show50 && Math.abs(y50 - (padT + 3)) > 11 && Math.abs(y50 - (padT + ph - 2)) > 11 && (
+          <text x={padL - 4} y={y50 + 2.5} fill="#9aa6b6" fontSize="7" textAnchor="end">50%</text>
+        )}
+        <text x={padL - 4} y={padT + ph} fill="#8794a6" fontSize="7" textAnchor="end">{yLo}%</text>
+        <text x={padL} y={padT + ph + 10} fill="#8794a6" fontSize="7">{xLo}</text>
+        <text x={padL + pw / 2} y={padT + ph + 18} fill="#9aa6b6" fontSize="7" textAnchor="middle">
+          Predictability (PI) →
+        </text>
+        <text x={padL + pw} y={padT + ph + 10} fill="#8794a6" fontSize="7" textAnchor="end">{xHi}</text>
+        {ordered.map((p) => {
+          const cx = toX(p.pi * 100);
+          const cy = toY(p.wr * 100);
+          const isActive = p.map === mapName;
+          const fullTitle = mapTitle(p.map);
+          const short = fullTitle.slice(0, 3);
+          const dotColor = p.wr >= 0.5 ? "#5fd3b8" : "#e15b79";
+          const anchor = cx > padL + pw - 26 ? "end" : "start";
+          const lx = anchor === "end" ? cx - 6 : cx + 6;
+          const ly = cy < padT + 14 ? cy + 9 : cy > padT + ph - 10 ? cy - 5 : cy + 2.5;
+          const summary = `${fullTitle} · PI ${Math.round(p.pi * 100)} · ${pct(p.wins, p.rounds)} WR (${p.wins}/${p.rounds})`;
+          return (
+            <g
+              key={p.map}
+              className="pi-dot"
+              role="button"
+              tabIndex={0}
+              aria-label={`Switch to ${summary}`}
+              onClick={() => onMap(p.map)}
+              onKeyDown={(e) => {
+                if (e.key === "Enter" || e.key === " ") {
+                  e.preventDefault();
+                  onMap(p.map);
+                }
+              }}
+            >
+              <title>{summary}</title>
+              <circle cx={cx} cy={cy} r={8} fill="transparent" />
+              <circle
+                className="pi-ring"
+                cx={cx}
+                cy={cy}
+                r={isActive ? 4.8 : 3.6}
+                fill={dotColor}
+                stroke={isActive ? "#ffffff" : "#0d1117"}
+                strokeWidth={isActive ? 1.6 : 1}
+              />
+              {labeled.has(p.map) && (
+                <text
+                  x={lx}
+                  y={ly}
+                  textAnchor={anchor}
+                  fill={isActive ? "#ffffff" : "#c9d2dd"}
+                  fontSize="7.2"
+                  fontWeight={isActive ? "700" : "500"}
+                  stroke="#0d1117"
+                  strokeWidth={2.5}
+                  paintOrder="stroke"
+                >
+                  {short}
+                </text>
+              )}
+            </g>
+          );
+        })}
+      </svg>
+    </div>
+  );
 }
 
 export function PredictPanel({
@@ -441,6 +663,18 @@ export function PredictPanel({
           }),
       )}
       <h4>Across maps</h4>
+      {(() => {
+        const pts: ScatterPoint[] = [];
+        for (const [m, d] of Object.entries(team.maps)) {
+          const def = d.pi.defender?.value;
+          const atk = d.pi.attacker?.value;
+          const pi = def != null && atk != null ? (def + atk) / 2 : def ?? atk ?? null;
+          const r = d.evidence.all.rounds;
+          const w = d.evidence.all.wins;
+          if (pi != null && w != null && r > 0) pts.push({ map: m, pi, wr: w / r, wins: w, rounds: r });
+        }
+        return pts.length >= 2 ? <MapPIChart points={pts} mapName={mapName} onMap={onMap} /> : null;
+      })()}
       <table className="mini">
         <thead><tr><th>Map</th><th>Defence</th><th>Attack</th><th>WR</th><th>Rounds</th></tr></thead>
         <tbody>

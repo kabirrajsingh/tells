@@ -43,6 +43,7 @@ export default function RoundReplay({ map, clips, title, demoNote, initialT, onC
   const [playing, setPlaying] = useState(() => initialT == null);
   const [speed, setSpeed] = useState<number>(1);
   const canvasRef = useRef<HTMLCanvasElement>(null);
+  const modalRef = useRef<HTMLDivElement>(null);
   const closeBtnRef = useRef<HTMLButtonElement>(null);
   const onCloseRef = useRef(onClose);
   onCloseRef.current = onClose;
@@ -52,6 +53,8 @@ export default function RoundReplay({ map, clips, title, demoNote, initialT, onC
     if (!clip?.events.length) return MAX_T;
     return Math.min(MAX_T, Math.max(25, Math.ceil(clip.events[clip.events.length - 1].t + 3)));
   }, [clip]);
+  const endTRef = useRef(endT);
+  endTRef.current = endT;
 
   useEffect(() => {
     const prev = document.activeElement instanceof HTMLElement ? document.activeElement : null;
@@ -60,6 +63,38 @@ export default function RoundReplay({ map, clips, title, demoNote, initialT, onC
       if (e.key === "Escape") {
         e.preventDefault();
         onCloseRef.current();
+        return;
+      }
+      if (e.key === "Tab") {
+        const root = modalRef.current;
+        if (!root) return;
+        const focusables = [
+          ...root.querySelectorAll<HTMLElement>(
+            'button:not([disabled]), input:not([disabled]), [href], [tabindex]:not([tabindex="-1"])',
+          ),
+        ];
+        if (!focusables.length) return;
+        const first = focusables[0];
+        const last = focusables[focusables.length - 1];
+        const active = document.activeElement as HTMLElement | null;
+        if (e.shiftKey) {
+          if (!active || active === first || !root.contains(active)) {
+            e.preventDefault();
+            last.focus();
+          }
+        } else if (!active || active === last || !root.contains(active)) {
+          e.preventDefault();
+          first.focus();
+        }
+        return;
+      }
+      if (e.key === "ArrowLeft" || e.key === "ArrowRight") {
+        const target = e.target as HTMLElement | null;
+        if (target?.tagName === "INPUT" && (target as HTMLInputElement).type === "range") return;
+        e.preventDefault();
+        const delta = e.key === "ArrowLeft" ? -2 : 2;
+        setPlaying(false);
+        setT((cur) => Math.max(MIN_T, Math.min(endTRef.current, cur + delta)));
         return;
       }
       if (e.key === " ") {
@@ -342,6 +377,7 @@ export default function RoundReplay({ map, clips, title, demoNote, initialT, onC
   return (
     <div className="modal-backdrop" onClick={onClose}>
       <div
+        ref={modalRef}
         className="modal replay-modal"
         role="dialog"
         aria-modal="true"

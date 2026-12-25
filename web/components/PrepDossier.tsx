@@ -3,7 +3,17 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { loadTeam } from "@/lib/data";
 import { agentTitle, fillText, mapTitle, type NameCtx, pct, sideWord, teamName } from "@/lib/format";
-import type { Card, TeamDoc, TeamMap, TeamRef } from "@/lib/types";
+import {
+  BADGE_LABEL,
+  buildPrepMarkdown,
+  computeH2HSummary,
+  edgePp,
+  type EdgeResult,
+  fmtPp,
+  type SortKey,
+  sortMetric,
+} from "@/lib/prep";
+import type { Card, TeamDoc, TeamRef } from "@/lib/types";
 
 interface Props {
   team: TeamDoc;
@@ -11,63 +21,6 @@ interface Props {
   compareOptions?: TeamRef[];
   defaultCompareId?: string | null;
   onSelectMap: (map: string, card?: Card) => void;
-}
-
-type SortKey = "rounds" | "atkWr" | "defWr" | "atkPi" | "defPi" | "edge";
-
-const BADGE_LABEL: Record<Card["type"], string> = {
-  placeable: "Placeable",
-  antistrat: "Anti-strat",
-  op_setup: "Operator",
-  op_ownership: "Op buy",
-  op_duel: "Op duel",
-  tell: "Tell",
-  predictability: "PI",
-  self_scout: "Self-scout",
-};
-
-function overallWr(d: TeamMap | undefined): { wins: number; rounds: number; rate: number } | null {
-  if (!d || d.evidence.all.wins == null || d.evidence.all.rounds <= 0) return null;
-  return {
-    wins: d.evidence.all.wins,
-    rounds: d.evidence.all.rounds,
-    rate: d.evidence.all.wins / d.evidence.all.rounds,
-  };
-}
-
-/** Delta in percentage points: teamMap WR minus cmpMap WR. */
-function edgePp(teamMap: TeamMap | undefined, cmpMap: TeamMap | undefined): number | null {
-  const tWr = overallWr(teamMap);
-  const cWr = overallWr(cmpMap);
-  if (!tWr || !cWr) return null;
-  return Math.round((tWr.rate - cWr.rate) * 100);
-}
-
-function fmtPp(pp: number): string {
-  if (pp > 0) return `+${pp} pp`;
-  if (pp < 0) return `−${Math.abs(pp)} pp`;
-  return "0 pp";
-}
-
-function sortMetric(d: TeamMap, key: SortKey, cmpMap?: TeamMap): number | null {
-  switch (key) {
-    case "rounds":
-      return d.evidence.all.rounds;
-    case "atkWr":
-      return d.evidence.attacker.wins != null && d.evidence.attacker.rounds > 0
-        ? d.evidence.attacker.wins / d.evidence.attacker.rounds
-        : null;
-    case "defWr":
-      return d.evidence.defender.wins != null && d.evidence.defender.rounds > 0
-        ? d.evidence.defender.wins / d.evidence.defender.rounds
-        : null;
-    case "atkPi":
-      return d.pi.attacker ? d.pi.attacker.value : null;
-    case "defPi":
-      return d.pi.defender ? d.pi.defender.value : null;
-    case "edge":
-      return edgePp(cmpMap, d);
-  }
 }
 
 function wrClass(wins: number | undefined, rounds: number): string | undefined {
@@ -78,11 +31,10 @@ function wrClass(wins: number | undefined, rounds: number): string | undefined {
   return undefined;
 }
 
-function edgeClass(delta: number | null, teamMap: TeamMap, cmpMap: TeamMap | undefined): string | undefined {
-  if (delta == null) return undefined;
-  if (teamMap.evidence.all.rounds < 15 || (cmpMap?.evidence.all.rounds ?? 0) < 15) return undefined;
-  if (delta >= 5) return "wr-good";
-  if (delta <= -5) return "wr-bad";
+function edgeClass(edge: EdgeResult | null): string | undefined {
+  if (!edge || edge.lowSample) return undefined;
+  if (edge.pp >= 5) return "wr-good";
+  if (edge.pp <= -5) return "wr-bad";
   return undefined;
 }
 
@@ -153,20 +105,7 @@ export default function PrepDossier({ team, ctx, compareOptions, defaultCompareI
 
   const h2h = useMemo(() => {
     if (!compareTeam) return null;
-    const sharedMaps = maps.filter(([m]) => Boolean(compareTeam.maps[m]));
-    const qualifying = sharedMaps
-      .map(([m, d]) => {
-        const cmpMap = compareTeam.maps[m];
-        const tWr = overallWr(d);
-        const cWr = overallWr(cmpMap);
-        const delta = edgePp(cmpMap, d);
-        if (!tWr || !cWr || delta == null || tWr.rounds < 15 || cWr.rounds < 15) return null;
-        return { map: m, delta, tWr, cWr };
-      })
-      .filter((x): x is NonNullable<typeof x> => x !== null);
-    const bestEdge = [...qualifying].filter((x) => x.delta > 0).sort((a, b) => b.delta - a.delta)[0] ?? null;
-    const toughest = [...qualifying].filter((x) => x.delta < 0).sort((a, b) => a.delta - b.delta)[0] ?? null;
-    return { sharedCount: sharedMaps.length, qualifyingCount: qualifying.length, bestEdge, toughest };
+    return computeH2HSummary(maps, compareTeam);
   }, [compareTeam, maps]);
 
   const totalRounds = maps.reduce((s, [, d]) => s + d.evidence.all.rounds, 0);
@@ -195,82 +134,12 @@ export default function PrepDossier({ team, ctx, compareOptions, defaultCompareI
   }
 
   async function copyMarkdownBrief() {
-    const lines: string[] = [
-      `# Match Prep Dossier: ${scoutName}${compareTeam ? ` vs ${compareName}` : ""}`,
-      "",
-      `${maps.length} maps scouted · ${totalRounds} rounds analysed${hasWins ? ` · ${pct(totalWins, totalRounds)} overall round win rate (${totalWins}/${totalRounds})` : ""}${team.lowRateShare > 0 ? ` · ${Math.round(team.lowRateShare * 100)}% 1 Hz data` : ""}`,
-      "",
-    ];
-    if (compareTeam && h2h) {
-      lines.push(
-        `## Head-to-Head Summary (${compareName} vs ${scoutName})`,
-        "",
-        `- **Shared maps:** ${h2h.sharedCount} of ${maps.length}`,
-        `- **Best ${compareName} edge (≥15 rds each):** ${
-          h2h.bestEdge
-            ? `${mapTitle(h2h.bestEdge.map)} ${fmtPp(h2h.bestEdge.delta)} (${compareName} ${pct(h2h.bestEdge.cWr.wins, h2h.bestEdge.cWr.rounds)} ${h2h.bestEdge.cWr.wins}/${h2h.bestEdge.cWr.rounds} vs ${scoutName} ${pct(h2h.bestEdge.tWr.wins, h2h.bestEdge.tWr.rounds)} ${h2h.bestEdge.tWr.wins}/${h2h.bestEdge.tWr.rounds})`
-            : h2h.qualifyingCount === 0
-              ? "Need ≥15 rds on both teams"
-              : "None"
-        }`,
-        `- **Toughest for ${compareName} (≥15 rds each):** ${
-          h2h.toughest
-            ? `${mapTitle(h2h.toughest.map)} ${fmtPp(h2h.toughest.delta)} (${compareName} ${pct(h2h.toughest.cWr.wins, h2h.toughest.cWr.rounds)} ${h2h.toughest.cWr.wins}/${h2h.toughest.cWr.rounds} vs ${scoutName} ${pct(h2h.toughest.tWr.wins, h2h.toughest.tWr.rounds)} ${h2h.toughest.tWr.wins}/${h2h.toughest.tWr.rounds})`
-            : h2h.qualifyingCount === 0
-              ? "Need ≥15 rds on both teams"
-              : "None"
-        }`,
-        "",
-      );
-    }
-    lines.push(
-      "## Map Pool",
-      "",
-      compareTeam
-        ? `| Map | Sample | ATK WR | DEF WR | ATK PI | DEF PI | ${compareName} Δ |`
-        : "| Map | Sample | ATK WR | DEF WR | ATK PI | DEF PI |",
-      compareTeam
-        ? "| --- | --- | --- | --- | --- | --- | --- |"
-        : "| --- | --- | --- | --- | --- | --- |",
-    );
-    for (const [m, d] of maps) {
-      const atkW = d.evidence.attacker.wins;
-      const defW = d.evidence.defender.wins;
-      const atkStr = atkW != null ? `${pct(atkW, d.evidence.attacker.rounds)} (${atkW}/${d.evidence.attacker.rounds})` : "–";
-      const defStr = defW != null ? `${pct(defW, d.evidence.defender.rounds)} (${defW}/${d.evidence.defender.rounds})` : "–";
-      let edgeStr = "";
-      if (compareTeam) {
-        const cmpMap = compareTeam.maps[m];
-        const cWr = overallWr(cmpMap);
-        const delta = edgePp(cmpMap, d);
-        edgeStr = delta != null && cWr
-          ? ` | ${fmtPp(delta)} (${pct(cWr.wins, cWr.rounds)} ${cWr.wins}/${cWr.rounds})`
-          : " | No shared data";
-      }
-      lines.push(
-        `| ${mapTitle(m)} | ${d.evidence.all.rounds} rds · ${d.evidence.all.matches} m | ${atkStr} | ${defStr} | ${d.pi.attacker ? Math.round(d.pi.attacker.value * 100) : "–"} | ${d.pi.defender ? Math.round(d.pi.defender.value * 100) : "–"}${edgeStr} |`,
-      );
-    }
-    lines.push("", "## Top Evidenced Cards", "");
-    for (const [m, d] of maps) {
-      const top3 = d.cards.filter((c) => c.type !== "predictability").slice(0, 3);
-      lines.push(`### ${mapTitle(m)} (${d.evidence.all.rounds} rounds)`);
-      if (top3.length === 0) {
-        lines.push("- Not enough sample for high-confidence cards.");
-      } else {
-        for (const c of top3) {
-          const bt = c.backtest ? ` [Held ${Math.round(c.backtest.rate * 100)}% later · ${c.backtest.k}/${c.backtest.n}]` : "";
-          lines.push(`- **${BADGE_LABEL[c.type]} (${sideWord(c.side)} · ${c.k}/${c.n}):** ${fillText(c.text, team, m, ctx)}${bt}`);
-        }
-      }
-      lines.push("");
-    }
-    lines.push("Generated by TELLS · Every stat shows exact k/n evidence.");
+    const markdown = buildPrepMarkdown(team, maps, ctx, compareTeam);
 
     if (copyTimerRef.current) clearTimeout(copyTimerRef.current);
     try {
       if (!navigator.clipboard?.writeText) throw new Error("Clipboard API unavailable");
-      await navigator.clipboard.writeText(lines.join("\n"));
+      await navigator.clipboard.writeText(markdown);
       setCopyStatus("copied");
     } catch {
       setCopyStatus("error");
@@ -337,7 +206,7 @@ export default function PrepDossier({ team, ctx, compareOptions, defaultCompareI
                 <span className="prep-h2h-label">Shared maps</span>
                 <span className="prep-h2h-value">{h2h.sharedCount} of {maps.length}</span>
                 <span className="prep-h2h-sub">
-                  {h2h.qualifyingCount} with ≥15 rds on both teams
+                  {h2h.qualifiedCount} with ≥15 rds on both teams
                 </span>
               </div>
               <div className="prep-h2h-item">
@@ -345,35 +214,35 @@ export default function PrepDossier({ team, ctx, compareOptions, defaultCompareI
                 {h2h.bestEdge ? (
                   <>
                     <span className="prep-h2h-value wr-good">
-                      {mapTitle(h2h.bestEdge.map)} {fmtPp(h2h.bestEdge.delta)}
+                      {mapTitle(h2h.bestEdge.map)} {fmtPp(h2h.bestEdge.pp)}
                     </span>
                     <span className="prep-h2h-sub">
-                      {compareName} {pct(h2h.bestEdge.cWr.wins, h2h.bestEdge.cWr.rounds)} ({h2h.bestEdge.cWr.wins}/{h2h.bestEdge.cWr.rounds}) vs{" "}
-                      {scoutName} {pct(h2h.bestEdge.tWr.wins, h2h.bestEdge.tWr.rounds)} ({h2h.bestEdge.tWr.wins}/{h2h.bestEdge.tWr.rounds})
+                      {compareName} {pct(h2h.bestEdge.cmpWr.wins, h2h.bestEdge.cmpWr.rounds)} ({h2h.bestEdge.cmpWr.wins}/{h2h.bestEdge.cmpWr.rounds}) vs{" "}
+                      {scoutName} {pct(h2h.bestEdge.teamWr.wins, h2h.bestEdge.teamWr.rounds)} ({h2h.bestEdge.teamWr.wins}/{h2h.bestEdge.teamWr.rounds})
                     </span>
                   </>
                 ) : (
                   <>
-                    <span className="prep-h2h-value muted">{h2h.qualifyingCount === 0 ? "Need ≥15 rds" : "None"}</span>
+                    <span className="prep-h2h-value muted">{h2h.qualifiedCount === 0 ? "Need ≥15 rds" : "None"}</span>
                     <span className="prep-h2h-sub">Min 15 rds on both teams</span>
                   </>
                 )}
               </div>
               <div className="prep-h2h-item">
                 <span className="prep-h2h-label">Toughest for {compareName}</span>
-                {h2h.toughest ? (
+                {h2h.worstEdge ? (
                   <>
                     <span className="prep-h2h-value wr-bad">
-                      {mapTitle(h2h.toughest.map)} {fmtPp(h2h.toughest.delta)}
+                      {mapTitle(h2h.worstEdge.map)} {fmtPp(h2h.worstEdge.pp)}
                     </span>
                     <span className="prep-h2h-sub">
-                      {compareName} {pct(h2h.toughest.cWr.wins, h2h.toughest.cWr.rounds)} ({h2h.toughest.cWr.wins}/{h2h.toughest.cWr.rounds}) vs{" "}
-                      {scoutName} {pct(h2h.toughest.tWr.wins, h2h.toughest.tWr.rounds)} ({h2h.toughest.tWr.wins}/{h2h.toughest.tWr.rounds})
+                      {compareName} {pct(h2h.worstEdge.cmpWr.wins, h2h.worstEdge.cmpWr.rounds)} ({h2h.worstEdge.cmpWr.wins}/{h2h.worstEdge.cmpWr.rounds}) vs{" "}
+                      {scoutName} {pct(h2h.worstEdge.teamWr.wins, h2h.worstEdge.teamWr.rounds)} ({h2h.worstEdge.teamWr.wins}/{h2h.worstEdge.teamWr.rounds})
                     </span>
                   </>
                 ) : (
                   <>
-                    <span className="prep-h2h-value muted">{h2h.qualifyingCount === 0 ? "Need ≥15 rds" : "None"}</span>
+                    <span className="prep-h2h-value muted">{h2h.qualifiedCount === 0 ? "Need ≥15 rds" : "None"}</span>
                     <span className="prep-h2h-sub">Min 15 rds on both teams</span>
                   </>
                 )}
@@ -430,11 +299,8 @@ export default function PrepDossier({ team, ctx, compareOptions, defaultCompareI
             {maps.map(([m, d]) => {
               const atkW = d.evidence.attacker.wins;
               const defW = d.evidence.defender.wins;
-              const cmpMap = compareTeam?.maps[m];
-              const cWr = overallWr(cmpMap);
-              const delta = compareTeam ? edgePp(cmpMap, d) : null;
-              const smallSample =
-                compareTeam && delta != null && (d.evidence.all.rounds < 15 || (cmpMap?.evidence.all.rounds ?? 0) < 15);
+              const edge = compareTeam ? edgePp(d, compareTeam.maps[m]) : null;
+              const smallSample = Boolean(edge?.lowSample);
               return (
                 <tr key={m}>
                   <td><strong>{mapTitle(m)}</strong></td>
@@ -449,14 +315,14 @@ export default function PrepDossier({ team, ctx, compareOptions, defaultCompareI
                   <td>{d.pi.defender ? <span className="pill">{Math.round(d.pi.defender.value * 100)}</span> : "–"}</td>
                   {compareTeam && (
                     <td
-                      className={edgeClass(delta, d, cmpMap)}
+                      className={edgeClass(edge)}
                       title={smallSample ? "Small sample (<15 rounds on one team)" : undefined}
                     >
-                      {delta != null && cWr ? (
+                      {edge ? (
                         <>
-                          {fmtPp(delta)}
+                          {fmtPp(edge.pp)}
                           <small className="edge-sub">
-                            {compareName} {pct(cWr.wins, cWr.rounds)} ({cWr.wins}/{cWr.rounds}){smallSample ? " · low n" : ""}
+                            {compareName} {pct(edge.cmpWr.wins, edge.cmpWr.rounds)} ({edge.cmpWr.wins}/{edge.cmpWr.rounds}){smallSample ? " · low n" : ""}
                           </small>
                         </>
                       ) : (

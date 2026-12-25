@@ -1,0 +1,278 @@
+import assert from "node:assert/strict";
+import { describe, it } from "node:test";
+import {
+  buildPrepMarkdown,
+  computeH2HSummary,
+  edgePp,
+  fmtPp,
+  overallWr,
+  sortMetric,
+} from "../lib/prep.ts";
+
+function makeMap(opts = {}) {
+  const rounds = opts.rounds ?? 20;
+  const wins = Object.hasOwn(opts, "wins") ? opts.wins : 10;
+  const matches = opts.matches ?? 2;
+  const atkRounds = opts.atkRounds ?? 10;
+  const atkWins = Object.hasOwn(opts, "atkWins") ? opts.atkWins : 5;
+  const defRounds = opts.defRounds ?? 10;
+  const defWins = Object.hasOwn(opts, "defWins") ? opts.defWins : 5;
+  const { atkPi, defPi, cards = [] } = opts;
+  return {
+    evidence: {
+      all: { rounds, wins, games: matches, matches },
+      attacker: { rounds: atkRounds, wins: atkWins, games: matches, matches },
+      defender: { rounds: defRounds, wins: defWins, games: matches, matches },
+    },
+    agents: [],
+    placements: [],
+    op: { sides: {} },
+    tells: {},
+    habits: {},
+    pi: {
+      ...(atkPi != null ? { attacker: { value: atkPi, channels: [], rounds: atkRounds } } : {}),
+      ...(defPi != null ? { defender: { value: defPi, channels: [], rounds: defRounds } } : {}),
+    },
+    cards,
+  };
+}
+
+const opponentTeam = {
+  id: "opp1",
+  name: "Alpha Esports",
+  isC9: false,
+  gc: false,
+  lowRateShare: 0.5,
+  players: [
+    { name: "SecretAce", rounds: 40, agents: ["omen"] },
+    { name: "HiddenDuel", rounds: 40, agents: ["jett"] },
+  ],
+  maps: {
+    ascent: makeMap({
+      rounds: 20,
+      wins: 10,
+      matches: 2,
+      atkRounds: 10,
+      atkWins: 6,
+      defRounds: 10,
+      defWins: 4,
+      atkPi: 0.42,
+      defPi: 0.61,
+      cards: [
+        {
+          type: "predictability",
+          side: "attacker",
+          text: "{team} predictable on {map}.",
+          k: 10,
+          n: 20,
+          strength: 1,
+        },
+        {
+          type: "tell",
+          side: "attacker",
+          text: "{player:0} smokes market before {team} executes A on {map}.",
+          k: 7,
+          n: 9,
+          strength: 2.1,
+          backtest: { k: 3, n: 4, rate: 0.75 },
+        },
+        {
+          type: "placeable",
+          side: "defender",
+          text: "{player:1} places turret mid on {map}.",
+          k: 8,
+          n: 10,
+          strength: 1.8,
+        },
+      ],
+    }),
+    haven: makeMap({
+      rounds: 25,
+      wins: 14,
+      matches: 3,
+      atkRounds: 12,
+      atkWins: 7,
+      defRounds: 13,
+      defWins: 7,
+      atkPi: 0.33,
+      defPi: 0.5,
+      cards: [],
+    }),
+    bind: makeMap({
+      rounds: 12,
+      wins: 3,
+      matches: 1,
+      atkRounds: 6,
+      atkWins: 1,
+      defRounds: 6,
+      defWins: 2,
+      cards: [],
+    }),
+    split: makeMap({
+      rounds: 18,
+      wins: 9,
+      matches: 2,
+      cards: [],
+    }),
+  },
+};
+
+const c9gcTeam = {
+  id: "c9gc",
+  name: "Cloud9 GC",
+  isC9: true,
+  gc: true,
+  lowRateShare: 0,
+  players: [{ name: "C9GCIgl", rounds: 60, agents: ["sova"] }],
+  maps: {
+    ascent: makeMap({ rounds: 25, wins: 16, matches: 2 }), // 64% vs 50% => +14 pp
+    haven: makeMap({ rounds: 25, wins: 10, matches: 2 }),  // 40% vs 56% => −16 pp
+    bind: makeMap({ rounds: 20, wins: 18, matches: 2 }),   // low sample on opponent (12 rds)
+    lotus: makeMap({ rounds: 20, wins: 11, matches: 2 }),  // not in opponent maps
+  },
+};
+
+const aliases = new Map([["opp1", "Opponent A"]]);
+
+describe("prep helpers", () => {
+  it("computes overallWr for valid, missing-wins, zero-rounds, and undefined maps", () => {
+    assert.deepEqual(overallWr(makeMap({ rounds: 20, wins: 12 })), {
+      wins: 12,
+      rounds: 20,
+      rate: 0.6,
+    });
+    assert.deepEqual(overallWr(makeMap({ rounds: 10, wins: 0 })), {
+      wins: 0,
+      rounds: 10,
+      rate: 0,
+    });
+    assert.equal(overallWr(makeMap({ rounds: 15, wins: undefined })), null);
+    assert.equal(overallWr(makeMap({ rounds: 0, wins: 0 })), null);
+    assert.equal(overallWr(undefined), null);
+  });
+
+  it("computes edgePp with compare - team sign, lowSample threshold, and formats pp", () => {
+    const pos = edgePp(opponentTeam.maps.ascent, c9gcTeam.maps.ascent);
+    assert.deepEqual(pos, {
+      pp: 14,
+      lowSample: false,
+      cmpWr: { wins: 16, rounds: 25, rate: 0.64 },
+      teamWr: { wins: 10, rounds: 20, rate: 0.5 },
+    });
+    assert.equal(fmtPp(pos.pp), "+14 pp");
+
+    const neg = edgePp(opponentTeam.maps.haven, c9gcTeam.maps.haven);
+    assert.deepEqual(neg, {
+      pp: -16,
+      lowSample: false,
+      cmpWr: { wins: 10, rounds: 25, rate: 0.4 },
+      teamWr: { wins: 14, rounds: 25, rate: 0.56 },
+    });
+    assert.equal(fmtPp(neg.pp), "−16 pp");
+
+    const even = edgePp(makeMap({ rounds: 20, wins: 10 }), makeMap({ rounds: 30, wins: 15 }));
+    assert.equal(even.pp, 0);
+    assert.equal(even.lowSample, false);
+    assert.equal(fmtPp(even.pp), "0 pp");
+
+    // Threshold: < 15 rounds on either side flags lowSample; exactly 15 qualifies.
+    assert.equal(edgePp(makeMap({ rounds: 14, wins: 7 }), makeMap({ rounds: 20, wins: 10 })).lowSample, true);
+    assert.equal(edgePp(makeMap({ rounds: 20, wins: 10 }), makeMap({ rounds: 14, wins: 7 })).lowSample, true);
+    assert.equal(edgePp(makeMap({ rounds: 15, wins: 9 }), makeMap({ rounds: 15, wins: 6 })).lowSample, false);
+
+    assert.equal(edgePp(opponentTeam.maps.split, undefined), null);
+    assert.equal(edgePp(makeMap({ rounds: 20, wins: undefined }), c9gcTeam.maps.ascent), null);
+    assert.equal(edgePp(opponentTeam.maps.ascent, makeMap({ rounds: 0, wins: 0 })), null);
+  });
+
+  it("computes head-to-head summary ignoring low-sample (<15 rd) maps", () => {
+    const maps = Object.entries(opponentTeam.maps);
+    const summary = computeH2HSummary(maps, c9gcTeam);
+
+    assert.equal(summary.sharedCount, 3); // ascent, haven, bind
+    assert.equal(summary.qualifiedCount, 2); // ascent, haven (bind has only 12 rds)
+    assert.deepEqual(summary.bestEdge, {
+      map: "ascent",
+      pp: 14,
+      cmpWr: { wins: 16, rounds: 25, rate: 0.64 },
+      teamWr: { wins: 10, rounds: 20, rate: 0.5 },
+    });
+    assert.deepEqual(summary.worstEdge, {
+      map: "haven",
+      pp: -16,
+      cmpWr: { wins: 10, rounds: 25, rate: 0.4 },
+      teamWr: { wins: 14, rounds: 25, rate: 0.56 },
+    });
+
+    // When all qualified maps are even (0 pp), neither bestEdge nor worstEdge is set.
+    const tiedCmp = {
+      ...c9gcTeam,
+      maps: {
+        ascent: makeMap({ rounds: 20, wins: 10 }),
+      },
+    };
+    const tiedSummary = computeH2HSummary([["ascent", opponentTeam.maps.ascent]], tiedCmp);
+    assert.equal(tiedSummary.sharedCount, 1);
+    assert.equal(tiedSummary.qualifiedCount, 1);
+    assert.equal(tiedSummary.bestEdge, null);
+    assert.equal(tiedSummary.worstEdge, null);
+  });
+
+  it("computes sortMetric across all 6 sort keys including edge", () => {
+    const ascent = opponentTeam.maps.ascent;
+    const cmpAscent = c9gcTeam.maps.ascent;
+
+    assert.equal(sortMetric(ascent, "rounds"), 20);
+    assert.equal(sortMetric(ascent, "atkWr"), 0.6);
+    assert.equal(sortMetric(ascent, "defWr"), 0.4);
+    assert.equal(sortMetric(ascent, "atkPi"), 0.42);
+    assert.equal(sortMetric(ascent, "defPi"), 0.61);
+    assert.equal(sortMetric(ascent, "edge", cmpAscent), 14);
+    assert.equal(sortMetric(ascent, "edge"), null);
+
+    const sparse = makeMap({ rounds: 0, wins: undefined, atkRounds: 0, atkWins: undefined, defRounds: 10, defWins: undefined });
+    assert.equal(sortMetric(sparse, "atkWr"), null);
+    assert.equal(sortMetric(sparse, "defWr"), null);
+    assert.equal(sortMetric(sparse, "atkPi"), null);
+    assert.equal(sortMetric(sparse, "defPi"), null);
+    assert.equal(sortMetric(sparse, "edge", cmpAscent), null);
+  });
+
+  it("redacts non-C9 opponent and player names in demo Markdown brief while keeping C9 GC delta and k/n", () => {
+    const maps = Object.entries(opponentTeam.maps);
+    const md = buildPrepMarkdown(opponentTeam, maps, { demo: true, aliases }, c9gcTeam);
+
+    // Zero real non-C9 opponent or player names anywhere in exported brief.
+    assert.equal(md.includes("Alpha Esports"), false);
+    assert.equal(md.includes("SecretAce"), false);
+    assert.equal(md.includes("HiddenDuel"), false);
+
+    // Redacted placeholders and Cloud9 GC comparison are present.
+    assert.ok(md.includes("# Match Prep Dossier: Opponent A vs Cloud9 GC"));
+    assert.ok(md.includes("4 maps scouted · 75 rounds analysed · 48% overall round win rate (36/75) · 50% 1 Hz data"));
+    assert.ok(md.includes("## Head-to-Head Summary (Cloud9 GC vs Opponent A)"));
+    assert.ok(md.includes("- **Shared maps:** 3 of 4"));
+    assert.ok(md.includes("- **Best Cloud9 GC edge (≥15 rds each):** Ascent +14 pp (Cloud9 GC 64% 16/25 vs Opponent A 50% 10/20)"));
+    assert.ok(md.includes("- **Toughest for Cloud9 GC (≥15 rds each):** Haven −16 pp (Cloud9 GC 40% 10/25 vs Opponent A 56% 14/25)"));
+    assert.ok(md.includes("| Map | Sample | ATK WR | DEF WR | ATK PI | DEF PI | Cloud9 GC Δ |"));
+    assert.ok(md.includes("| Ascent | 20 rds · 2 m | 60% (6/10) | 40% (4/10) | 42 | 61 | +14 pp (64% 16/25) |"));
+    assert.ok(md.includes("| Split | 18 rds · 2 m | 50% (5/10) | 50% (5/10) | – | – | No shared data |"));
+
+    // Top evidenced cards omit predictability and preserve exact k/n + backtest.
+    assert.equal(md.includes("**PI"), false);
+    assert.ok(md.includes("- **Tell (Attack · 7/9):** Player 1 smokes market before Opponent A executes A on Ascent. [Held 75% later · 3/4]"));
+    assert.ok(md.includes("- **Placeable (Defence · 8/10):** Player 2 places turret mid on Ascent."));
+    assert.ok(md.includes("- Not enough sample for high-confidence cards."));
+    assert.ok(md.endsWith("Generated by TELLS · Every stat shows exact k/n evidence."));
+  });
+
+  it("includes real names when demo is false and omits comparison columns when compareTeam is null", () => {
+    const md = buildPrepMarkdown(opponentTeam, [["ascent", opponentTeam.maps.ascent]], { demo: false, aliases }, null);
+
+    assert.ok(md.includes("# Match Prep Dossier: Alpha Esports"));
+    assert.ok(md.includes("SecretAce smokes market before Alpha Esports executes A on Ascent."));
+    assert.ok(md.includes("HiddenDuel places turret mid on Ascent."));
+    assert.equal(md.includes("Head-to-Head Summary"), false);
+    assert.ok(md.includes("| Map | Sample | ATK WR | DEF WR | ATK PI | DEF PI |"));
+  });
+});
