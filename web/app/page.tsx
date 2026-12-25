@@ -64,12 +64,16 @@ export default function Home() {
     loadIndex()
       .then((ix) => {
         setIndex(ix);
+        const params = new URLSearchParams(window.location.search);
+        const catP = params.get("cat");
+        const initCat: UtilCat = catP === "thrown" || catP === "placeable" ? catP : "placeable";
+        if (catP === "thrown" || catP === "placeable") setUtilCat(catP);
         const defAb = new Set<number>();
         ix.placeables.forEach((p, i) => {
-          if (p.category === "placeable") defAb.add(i);
+          if (p.category === initCat) defAb.add(i);
         });
         setAbilities(defAb);
-        const params = new URLSearchParams(window.location.search);
+        if (params.get("rays") === "1") setShowRays(true);
         setDemo(params.get("demo") === "1");
         if (params.get("replay") === "1") wantReplayRef.current = true;
         const rtRaw = params.get("rt");
@@ -109,10 +113,12 @@ export default function Home() {
     if (mapName) params.set("map", mapName);
     params.set("tab", tab);
     params.set("side", side);
+    if (tab === "utility" && utilCat === "thrown") params.set("cat", "thrown");
+    if (tab === "utility" && showRays) params.set("rays", "1");
     if (demo) params.set("demo", "1");
     const qs = params.toString();
     window.history.replaceState(null, "", qs ? `${window.location.pathname}?${qs}` : window.location.pathname);
-  }, [ready, index, teamId, mapName, tab, side, demo]);
+  }, [ready, index, teamId, mapName, tab, side, utilCat, showRays, demo]);
 
   useEffect(() => {
     if (!teamId) return;

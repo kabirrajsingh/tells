@@ -156,3 +156,11 @@ A running log of how TELLS is built with AI coding agents and JetBrains tools: p
 - **UX & tactical depth:** Added per-ability `WR (w/r)` tags in `UtilityPanel`, `OP PRESENCE` + clickable `0–20 → 20–40 s` anchor/rotation summary strip in `OperatorPanel`, and `All / A / B / C` target-site filter chips syncing `TellsPanel` and map arrows (plus `+pp vs usual` lift inside map hover tooltips and resetting `tellSiteFilter` when picking Tell cards).
 - **Defense-in-depth & accessibility:** Added `web/public/robots.txt` (`Disallow: /`), keyboard map zoom (`+`/`−`/`0`, preserving browser Ctrl/Cmd/Alt shortcuts) on `MapCanvas`, and `@media (prefers-reduced-motion: reduce)` support.
 - **Screenshots refreshed (`?demo=1`):** Updated `utility.png`, `operator.png`, `tells.png`, and `qodana-ci.png` (showing 8/8 consecutive green GitHub Actions runs).
+
+### Session 4f · 26 Dec 2026 · Laptop layout tiers, `?cat=thrown&rays=1`, callout integrity tests & docs polish
+
+**Agent:** Antigravity CLI session (recorded candidly — *not* credited as a JetBrains Air run; `pipeline/` Python files left untouched so Qodana `QDPY-263.9295` `0/0/0` stays intact).
+- **Responsive laptop tiers (`web/app/globals.css`):** Replaced the single `1250px` breakpoint with `1460px`, `1340px` (2-column + multi-column card grid below), and `1040px` tiers so `1280×800` laptops give the map full breathing room instead of squeezing it into a narrow center column. Visually verified on `1280×800` and `1680×1050`.
+- **Thrown/rays deep-link & showcase (`web/app/page.tsx`, `docs/img/thrown-rays.png`):** Added `?cat=thrown|placeable` and `?rays=1` URL parsing and history sync. Visually verified `Thrown (7)` + cast-to-landing aim rays (`Snake Bite` & `Shock Bolt`), plus Cloud9 main team `1 Hz` self-scout badge (`?team=79`), and added `docs/img/thrown-rays.png` to `README.md`.
+- **Callout integrity suite (`web/tests/callouts.test.mjs`):** Automated validation across all 12 committed callout JSONs (exact map stems, 2/3 sites, exact zone keys `0–17`, zero stale compass placeholders, zero forbidden GRID keys). Total: **`34/34` web tests passing across 7 suites**.
+- **Prose polish (`DEVPOST_SUBMISSION.md`, `README.md`, `web/README.md`):** Tightened run-on bullets into short, scannable human-readable sentences while preserving all 39 exact metrics, direct quotes, commands, and URLs.

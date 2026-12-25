@@ -11,17 +11,20 @@
 ![Synthetic 2D demo replay preview (?demo=1)](docs/img/replay-demo.png)
 *Synthetic 2D Tell Round Replay preview (`?demo=1`, zero raw GRID data; real match replays stay behind the judge login).*
 
+![Thrown utility trajectories with cast-to-landing aim rays (?demo=1)](docs/img/thrown-rays.png)
+*Thrown utility view with cast-to-landing aim rays (`?demo=1`, zero raw GRID data).*
+
 ## What a coach gets
 
 | View | What it answers |
 |---|---|
-| **Utility placement (8 Sentinel + 7 Thrown)** | Where do Cypher *Trapwire* & *Spycam*, Killjoy *Alarm bot*, *Turret* & *Nanoswarm*, Vyse *Shear* & *Razorvine*, and Chamber *Trademark* land — plus 7 damage-validated thrown/stall abilities (*Snake Bite, Incendiary, Hot Hands, Paint Shells, FRAG/ment, Mosh Pit, Shock Bolt*)? Includes a **round-time distribution profile (`Buy` / `0–20 s` / `20–40 s` / `40 s+`)**, **`By ability` round win-rate breakdown (`WR (w/r)`)**, filters by **category, agent, ability, side, patch, composition, player, round time, and round outcome (All / Won / Lost)**, **per-zone win-rate overlay**, aggregate-only heatmap toggle, and smooth **map zoom & pan** (mouse + keyboard **`+`/`−`/`0`**). |
-| **Operator profile** | Buy share by team buy (eco/half/full), holders, 0–20 s vs 20–40 s first sightings, **presence + clickable `0–20 s → 20–40 s` anchor/rotation summary**, aggressive vs passive split, opening duels, and kill map — with interactive **`0–20 s` / `20–40 s` window, Aggressive/Passive, Kill, and Sighting heatmap layer filters**. |
-| **Tells & 2D Round Replay** | Early cues that predict the plant site (*"Cloud9 GC's Omen uses dark cover from C Door in the first 15 s → C Site 93% (13/14; usually 41%) — Held 88% later (7/8)"*), with a **target-site filter (`All / A / B / C`) syncing map arrows & list**, **visual base-rate lift markers (`+pp vs usual`)** on Tell bars (**`+pp` lift in map tooltips**), Wilson lower-bound ranking, chronological backtest chips, **1-click Tell cue/plant replay jumps**, **event-based 2D replay clips** behind the judge login (`RoundReplay` modal focus trap + arrow-key timeline scrubbing), and a **synthetic 2D demo preview** in `?demo=1` (zero raw GRID data). |
-| **Predictability / Self-scout** | The **Predictability Index** (0–100, Miller–Madow entropy) per map and side with percentiles across all team-map profiles and a **`MapPIChart` SVG (PI vs WR across maps)**. Empirical check: least-predictable attacking quartiles win **55.5%** vs **50.8%** for the most predictable (**+4.7 pp**). |
-| **Match Prep Dossier (PDF / Print / Markdown)** | Full opponent map-pool table with **Head-to-Head comparison vs. Cloud9 GC / Cloud9** (map veto **Pick/Ban WR edge**), **interactive sorting**, **Core Agents**, ATK/DEF win rates, PI scores, and top 3 highest-evidence cards per map (including **Anti-strat** cards), with high-contrast **Export Match Prep (PDF / Print)** and **Copy Markdown Brief**. |
-| **Methodology (`/method`)** | Ray/throw diagrams, held-out error IQR chart, **error-distribution bins**, **all-15 ability geometric plausibility table**, chronological backtest, PI vs win-rate quartiles, and **39-tournament dataset coverage**. |
-| **Callout Labeller (`/label`)** | Dev-only tool to rename auto-generated compass zones on all 12 maps to real VALORANT callouts, with **JSON import**, **edit reset**, and export to `pipeline/tells/callouts/<map>.json`. |
+| **Utility placement (8 Sentinel + 7 Thrown)** | Landings for 8 Sentinel placeables (Cypher *Trapwire* & *Spycam*, Killjoy *Alarm bot*, *Turret* & *Nanoswarm*, Vyse *Shear* & *Razorvine*, Chamber *Trademark*) and 7 damage-validated thrown/stall abilities (*Snake Bite, Incendiary, Hot Hands, Paint Shells, FRAG/ment, Mosh Pit, Shock Bolt*). Filter by category, agent, ability, side, patch, composition, player, round time, or outcome (`All / Won / Lost`). Includes a round-time profile (`Buy` / `0–20 s` / `20–40 s` / `40 s+`), `By ability` win rates (`WR (w/r)`), a per-zone win-rate overlay, an aggregate heatmap toggle, and mouse or keyboard zoom and pan (`+`/`−`/`0`). |
+| **Operator profile** | Buy share by team buy (eco/half/full), primary holders, and 0–20 s vs 20–40 s first sightings with a clickable `0–20 s → 20–40 s` presence and rotation summary. Also shows the aggressive/passive split, opening duels, and a kill map with toggles for `0–20 s` / `20–40 s`, Aggressive/Passive, Kill, and Sighting heatmaps. |
+| **Tells & 2D Round Replay** | Early cast cues predicting the plant site, such as *"Cloud9 GC's Omen uses dark cover from C Door in the first 15 s → C Site 93% (13/14; usually 41%) — Held 88% later (7/8)"*. Ranked by Wilson lower bound with backtest chips, a target-site filter (`All / A / B / C`) syncing map arrows and list, and base-rate lift markers (`+pp vs usual` on bars, `+pp` in map tooltips). One click jumps to the cue or plant in `RoundReplay` (focus trap, arrow-key scrubbing). Real clips stay behind judge login; `?demo=1` plays a synthetic preview with zero raw GRID data. |
+| **Predictability / Self-scout** | Predictability Index (0–100, Miller–Madow entropy) per map and side with percentiles across team-map profiles and a `MapPIChart` SVG (PI vs WR across maps). On attack, the least predictable quartile wins **55.5%** vs **50.8%** for the most predictable (+4.7 pp). |
+| **Match Prep Dossier (PDF / Print / Markdown)** | Sortable opponent map-pool table with Head-to-Head comparison vs. Cloud9 GC / Cloud9 (map veto Pick/Ban WR edge), Core Agents, ATK/DEF win rates, PI scores, and the top 3 highest-evidence cards per map (including Anti-strat cards). Exports via high-contrast PDF/Print or Copy Markdown Brief. |
+| **Methodology (`/method`)** | Ray and throw diagrams, held-out error IQR chart, error-distribution bins, geometric plausibility across all 15 abilities, chronological backtest, PI vs win-rate quartiles, and 39-tournament coverage. |
+| **Callout Labeller (`/label`)** | Dev-only tool to rename auto-generated compass zones on all 12 maps to real VALORANT callouts. Supports JSON import, edit reset, and export to `pipeline/tells/callouts/<map>.json`. |
 
 *Accessibility: WAI-ARIA keyboard tablist navigation (`ArrowLeft`/`ArrowRight`/`Home`/`End`), keyboard map zoom (`+`/`−`/`0`), `prefers-reduced-motion` support, skip link, live status region, and `RoundReplay` modal focus trap with arrow-key timeline scrubbing.*
 
@@ -88,7 +91,7 @@ Stack: Python 3.14, DuckDB, NumPy, PyArrow · Next.js 16, React 19, TypeScript, 
 ```bash
 make test                                                             # 21 synthetic Python unit tests (no GRID data used)
 make check-data-safety                                                # confirms zero licensed data files are tracked in git
-cd web && npm ci && npm test && npm run typecheck && npm run build    # 6 web test suites (demoReplay, format, heat, middleware, prep, scouting) + strict TS + static export in web/out
+cd web && npm ci && npm test && npm run typecheck && npm run build    # 7 web test suites (demoReplay, format, heat, middleware, prep, scouting, callouts) + strict TS + static export in web/out
 ```
 
 **Full data rebuild** (requires local licensed GRID clone *next to* this repo, or `STL_DATA_DIR`):
