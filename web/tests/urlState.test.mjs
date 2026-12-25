@@ -16,7 +16,8 @@ describe("urlState helpers", () => {
       replay: false,
       rt: undefined,
       cmp: "79",
-      vetoAuto: false,
+      veto: null,
+      zone: null,
     });
   });
 
@@ -197,17 +198,29 @@ describe("urlState helpers", () => {
     assert.equal(new URLSearchParams(selfCmpQs).has("cmp"), false);
   });
 
-  it("parses and serializes veto=auto only on prep tab with clean round-trips", () => {
+  it("parses and serializes veto=auto and manual veto map lists only on prep tab with clean round-trips", () => {
     const parsedAuto = parseUrlState("?tab=prep&team=3429&cmp=79&veto=auto");
-    assert.equal(parsedAuto.vetoAuto, true);
+    assert.equal(parsedAuto.veto, "auto");
     assert.equal(parsedAuto.tab, "prep");
     assert.equal(parsedAuto.cmp, "79");
 
-    assert.equal(parseUrlState("?tab=prep&veto=manual").vetoAuto, false);
-    assert.equal(parseUrlState("?tab=prep&veto=").vetoAuto, false);
-    assert.equal(parseUrlState("?tab=prep").vetoAuto, false);
+    assert.deepEqual(parseUrlState("?tab=prep&veto=sunset,lotus,abyss").veto, [
+      "sunset",
+      "lotus",
+      "abyss",
+    ]);
+    assert.deepEqual(
+      parseUrlState(
+        "?tab=prep&veto=%20Sunset%20,bad-map,LOTUS,sunset,!!,abyss,ascent,split,pearl,haven,extra",
+      ).veto,
+      ["sunset", "lotus", "abyss", "ascent", "split", "pearl", "haven"],
+    );
+    assert.equal(parseUrlState("?tab=prep&veto=bad-map,!!,%20").veto, null);
+    assert.equal(parseUrlState("?tab=prep&veto=").veto, null);
+    assert.equal(parseUrlState("?tab=prep&veto=%20%20").veto, null);
+    assert.equal(parseUrlState("?tab=prep").veto, null);
 
-    const nonPrepQs = buildUrlSearch({
+    const nonPrepAutoQs = buildUrlSearch({
       teamId: "3429",
       mapName: "ascent",
       tab: "utility",
@@ -217,11 +230,25 @@ describe("urlState helpers", () => {
       demo: false,
       compareId: "79",
       defaultCompareId: null,
-      vetoAuto: true,
+      veto: "auto",
     });
-    assert.equal(new URLSearchParams(nonPrepQs).has("veto"), false);
+    assert.equal(new URLSearchParams(nonPrepAutoQs).has("veto"), false);
 
-    const prepFalseQs = buildUrlSearch({
+    const nonPrepListQs = buildUrlSearch({
+      teamId: "3429",
+      mapName: "ascent",
+      tab: "operator",
+      side: "defender",
+      utilCat: "placeable",
+      showRays: false,
+      demo: false,
+      compareId: "79",
+      defaultCompareId: null,
+      veto: ["sunset", "lotus", "abyss"],
+    });
+    assert.equal(new URLSearchParams(nonPrepListQs).has("veto"), false);
+
+    const prepNullQs = buildUrlSearch({
       teamId: "3429",
       mapName: null,
       tab: "prep",
@@ -231,9 +258,23 @@ describe("urlState helpers", () => {
       demo: false,
       compareId: "79",
       defaultCompareId: null,
-      vetoAuto: false,
+      veto: null,
     });
-    assert.equal(new URLSearchParams(prepFalseQs).has("veto"), false);
+    assert.equal(new URLSearchParams(prepNullQs).has("veto"), false);
+
+    const prepEmptyQs = buildUrlSearch({
+      teamId: "3429",
+      mapName: null,
+      tab: "prep",
+      side: "defender",
+      utilCat: "placeable",
+      showRays: false,
+      demo: false,
+      compareId: "79",
+      defaultCompareId: null,
+      veto: [],
+    });
+    assert.equal(new URLSearchParams(prepEmptyQs).has("veto"), false);
 
     const prepAutoQs = buildUrlSearch({
       teamId: "3429",
@@ -245,7 +286,7 @@ describe("urlState helpers", () => {
       demo: true,
       compareId: "79",
       defaultCompareId: null,
-      vetoAuto: true,
+      veto: "auto",
     });
     const prepAutoParams = new URLSearchParams(prepAutoQs);
     assert.equal(prepAutoParams.get("veto"), "auto");
@@ -257,6 +298,114 @@ describe("urlState helpers", () => {
     assert.equal(rtAuto.team, "3429");
     assert.equal(rtAuto.cmp, "79");
     assert.equal(rtAuto.demo, true);
-    assert.equal(rtAuto.vetoAuto, true);
+    assert.equal(rtAuto.veto, "auto");
+
+    const prepListQs = buildUrlSearch({
+      teamId: "3429",
+      mapName: null,
+      tab: "prep",
+      side: "defender",
+      utilCat: "placeable",
+      showRays: false,
+      demo: true,
+      compareId: "79",
+      defaultCompareId: null,
+      veto: ["sunset", "lotus", "abyss"],
+    });
+    const prepListParams = new URLSearchParams(prepListQs);
+    assert.equal(prepListParams.get("veto"), "sunset,lotus,abyss");
+    assert.equal(prepListParams.get("demo"), "1");
+
+    const rtList = parseUrlState(`?${prepListQs}`);
+    assert.equal(rtList.tab, "prep");
+    assert.equal(rtList.team, "3429");
+    assert.equal(rtList.cmp, "79");
+    assert.equal(rtList.demo, true);
+    assert.deepEqual(rtList.veto, ["sunset", "lotus", "abyss"]);
+  });
+
+  it("parses and serializes zone only on utility tab with bounds checking and clean round-trips", () => {
+    const parsedZone = parseUrlState("?tab=utility&map=ascent&zone=8&demo=1");
+    assert.equal(parsedZone.zone, 8);
+    assert.equal(parsedZone.demo, true);
+    assert.equal(parseUrlState("?tab=utility&zone=0").zone, 0);
+    assert.equal(parseUrlState("?tab=utility&zone=99").zone, 99);
+    assert.equal(parseUrlState("?tab=utility&zone=%208%20").zone, 8);
+
+    assert.equal(parseUrlState("?tab=utility&zone=-1").zone, null);
+    assert.equal(parseUrlState("?tab=utility&zone=abc").zone, null);
+    assert.equal(parseUrlState("?tab=utility&zone=1.5").zone, null);
+    assert.equal(parseUrlState("?tab=utility&zone=100").zone, null);
+    assert.equal(parseUrlState("?tab=utility&zone=").zone, null);
+    assert.equal(parseUrlState("?tab=utility").zone, null);
+
+    const nonUtilQs = buildUrlSearch({
+      teamId: "3429",
+      mapName: "ascent",
+      tab: "prep",
+      side: "defender",
+      utilCat: "placeable",
+      showRays: false,
+      demo: false,
+      zone: 8,
+    });
+    assert.equal(new URLSearchParams(nonUtilQs).has("zone"), false);
+
+    const utilInvalidQs = buildUrlSearch({
+      teamId: "3429",
+      mapName: "ascent",
+      tab: "utility",
+      side: "defender",
+      utilCat: "placeable",
+      showRays: false,
+      demo: false,
+      zone: -1,
+    });
+    assert.equal(new URLSearchParams(utilInvalidQs).has("zone"), false);
+
+    const utilFloatQs = buildUrlSearch({
+      teamId: "3429",
+      mapName: "ascent",
+      tab: "utility",
+      side: "defender",
+      utilCat: "placeable",
+      showRays: false,
+      demo: false,
+      zone: 1.5,
+    });
+    assert.equal(new URLSearchParams(utilFloatQs).has("zone"), false);
+
+    const utilZoneQs = buildUrlSearch({
+      teamId: "3429",
+      mapName: "ascent",
+      tab: "utility",
+      side: "defender",
+      utilCat: "placeable",
+      showRays: false,
+      demo: true,
+      zone: 8,
+    });
+    const utilZoneParams = new URLSearchParams(utilZoneQs);
+    assert.equal(utilZoneParams.get("zone"), "8");
+    assert.equal(utilZoneParams.get("demo"), "1");
+
+    const rtZone = parseUrlState(`?${utilZoneQs}`);
+    assert.equal(rtZone.tab, "utility");
+    assert.equal(rtZone.map, "ascent");
+    assert.equal(rtZone.zone, 8);
+    assert.equal(rtZone.demo, true);
+
+    const utilZoneZeroQs = buildUrlSearch({
+      teamId: "3429",
+      mapName: "ascent",
+      tab: "utility",
+      side: "defender",
+      utilCat: "placeable",
+      showRays: false,
+      demo: true,
+      zone: 0,
+    });
+    assert.equal(new URLSearchParams(utilZoneZeroQs).get("zone"), "0");
+    assert.equal(parseUrlState(`?${utilZoneZeroQs}`).zone, 0);
   });
 });

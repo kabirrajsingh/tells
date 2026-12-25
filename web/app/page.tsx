@@ -13,7 +13,7 @@ import { buildHeat } from "@/lib/heat";
 import { filterTellsBySite, tellLiftPp } from "@/lib/scouting";
 import { ABILITY_COLOURS, ABILITY_SHAPES, HEAT_RGB, KILL_COLOUR, WINDOW_COLOURS } from "@/lib/style";
 import type { Card, DecodedMap, IndexDoc, Side, TeamDoc } from "@/lib/types";
-import { buildUrlSearch, parseUrlState, type CmpChoice, type SideSel, type Tab, type UtilCat } from "@/lib/urlState";
+import { buildUrlSearch, parseUrlState, type CmpChoice, type SideSel, type Tab, type UtilCat, type VetoParam } from "@/lib/urlState";
 
 const WINDOWS = [
   { id: "buy", label: "Buy phase", lo: -999, hi: 0 },
@@ -51,7 +51,7 @@ export default function Home() {
   const [opShowHeat, setOpShowHeat] = useState(false);
   const [demo, setDemo] = useState(false);
   const [compareChoice, setCompareChoice] = useState<CmpChoice>(undefined);
-  const [vetoAuto, setVetoAuto] = useState(false);
+  const [vetoParam, setVetoParam] = useState<VetoParam>(null);
   const [linkStatus, setLinkStatus] = useState<"idle" | "copied" | "error">("idle");
   const [focus, setFocus] = useState<{ zones: number[]; site: number | null } | null>(null);
   const [tellSiteFilter, setTellSiteFilter] = useState<number | null>(null);
@@ -61,6 +61,7 @@ export default function Home() {
   const [ready, setReady] = useState(false);
   const wantReplayRef = useRef(false);
   const wantReplayTimeRef = useRef<number | undefined>(undefined);
+  const wantZoneRef = useRef<number | null>(null);
   const preserveFocusOnceRef = useRef(false);
   const tabRefs = useRef<Partial<Record<Tab, HTMLButtonElement | null>>>({});
   const linkTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
@@ -103,7 +104,8 @@ export default function Home() {
               ? parsed.cmp
               : undefined,
         );
-        setVetoAuto(parsed.vetoAuto);
+        setVetoParam(parsed.veto);
+        wantZoneRef.current = parsed.zone;
         setReady(true);
       })
       .catch(() => setError("No data yet. Run the pipeline (see README) to generate web/public/data."));
@@ -144,6 +146,11 @@ export default function Home() {
         ? null
         : compareChoice;
 
+  const focusedZone =
+    tab === "utility" && focus && focus.site == null && focus.zones.length === 1
+      ? focus.zones[0]
+      : null;
+
   useEffect(() => {
     if (!ready || !index || !teamId) return;
     const qs = buildUrlSearch({
@@ -156,10 +163,11 @@ export default function Home() {
       demo,
       compareId: activeCompareId,
       defaultCompareId: prepCompare.defaultId,
-      vetoAuto,
+      veto: vetoParam,
+      zone: focusedZone,
     });
     window.history.replaceState(null, "", qs ? `${window.location.pathname}?${qs}` : window.location.pathname);
-  }, [ready, index, teamId, mapName, tab, side, utilCat, showRays, demo, activeCompareId, prepCompare.defaultId, vetoAuto]);
+  }, [ready, index, teamId, mapName, tab, side, utilCat, showRays, demo, activeCompareId, prepCompare.defaultId, vetoParam, focusedZone]);
 
   useEffect(() => {
     if (!teamId) return;
@@ -224,6 +232,13 @@ export default function Home() {
   const effectiveSide: SideSel =
     tab === "tells" ? "attacker" : tab === "operator" && side === "both" ? "defender" : side;
 
+  useEffect(() => {
+    if (!team || !activeMap || tab !== "utility" || wantZoneRef.current == null) return;
+    const z = wantZoneRef.current;
+    wantZoneRef.current = null;
+    if (activeMap.zones[z]) setFocus({ zones: [z], site: null });
+  }, [team, activeMap, tab]);
+
   const availableAgents = useMemo(() => {
     if (!index) return [];
     const s = new Set<string>();
@@ -273,7 +288,7 @@ export default function Home() {
   function selectTeam(nextId: string) {
     setTeamId(nextId);
     setCompareChoice(undefined);
-    setVetoAuto(false);
+    setVetoParam(null);
   }
 
   async function copyCurrentLink() {
@@ -916,9 +931,9 @@ export default function Home() {
             allTeams={index.teams}
             defaultCompareId={prepCompare.defaultId}
             compareId={activeCompareId}
-            onCompareChange={(next) => { setCompareChoice(next); setVetoAuto(false); }}
-            autoVeto={vetoAuto}
-            onVetoAutoChange={setVetoAuto}
+            onCompareChange={(next) => { setCompareChoice(next); setVetoParam(null); }}
+            vetoParam={vetoParam}
+            onVetoParamChange={setVetoParam}
             onSelectMap={onPrepSelect}
           />
         ) : !tm || !activeMap ? (

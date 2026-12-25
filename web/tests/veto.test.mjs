@@ -231,7 +231,7 @@ describe("veto planner helpers", () => {
     assert.deepEqual(recommendStartSide(scoutMap, tiedMap, "decider", "decider"), {
       side: "DEF",
       chooser: "compare",
-      rationale: "50% DEF (10/20) vs 50% ATK (10/20)",
+      rationale: "Even 50% (10/20 DEF, 10/20 ATK) · tie → DEF",
     });
 
     // < 10 rounds on either side returns null.

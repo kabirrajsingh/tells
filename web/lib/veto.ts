@@ -145,9 +145,11 @@ export function recommendStartSide(
   const defWr = defW / defR;
   const side: "ATK" | "DEF" = atkWr > defWr ? "ATK" : "DEF";
   const rationale =
-    side === "ATK"
-      ? `${pct(atkW, atkR)} ATK (${atkW}/${atkR}) vs ${pct(defW, defR)} DEF (${defW}/${defR})`
-      : `${pct(defW, defR)} DEF (${defW}/${defR}) vs ${pct(atkW, atkR)} ATK (${atkW}/${atkR})`;
+    atkWr === defWr
+      ? `Even ${pct(defW, defR)} (${defW}/${defR} DEF, ${atkW}/${atkR} ATK) · tie → DEF`
+      : side === "ATK"
+        ? `${pct(atkW, atkR)} ATK (${atkW}/${atkR}) vs ${pct(defW, defR)} DEF (${defW}/${defR})`
+        : `${pct(defW, defR)} DEF (${defW}/${defR}) vs ${pct(atkW, atkR)} ATK (${atkW}/${atkR})`;
   return { side, chooser, rationale };
 }
 

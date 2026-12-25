@@ -5,6 +5,7 @@ export type SideSel = Side | "both";
 export type UtilCat = "placeable" | "thrown";
 /** `undefined` = use default comparison, `null` = explicitly Off, `string` = explicit team ID. */
 export type CmpChoice = string | null | undefined;
+export type VetoParam = "auto" | string[] | null;
 
 export interface ParsedUrlState {
   team: string | null;
@@ -17,7 +18,8 @@ export interface ParsedUrlState {
   replay: boolean;
   rt: number | undefined;
   cmp: CmpChoice;
-  vetoAuto: boolean;
+  veto: VetoParam;
+  zone: number | null;
 }
 
 const VALID_TABS = new Set<Tab>(["utility", "operator", "tells", "predict", "prep"]);
@@ -65,7 +67,31 @@ export function parseUrlState(search: string): ParsedUrlState {
     else cmp = raw;
   }
 
-  return { team, map, tab, side, utilCat, showRays, demo, replay, rt, cmp, vetoAuto: params.get("veto") === "auto" };
+  let veto: VetoParam = null;
+  const vetoRaw = (params.get("veto") ?? "").trim();
+  if (vetoRaw === "auto") {
+    veto = "auto";
+  } else if (vetoRaw !== "") {
+    const seen = new Set<string>();
+    const maps: string[] = [];
+    for (const part of vetoRaw.split(",")) {
+      const token = part.trim().toLowerCase();
+      if (!/^[a-z0-9]+$/.test(token) || seen.has(token)) continue;
+      seen.add(token);
+      maps.push(token);
+      if (maps.length >= 7) break;
+    }
+    veto = maps.length > 0 ? maps : null;
+  }
+
+  let zone: number | null = null;
+  const zoneRaw = (params.get("zone") ?? "").trim();
+  if (/^\d+$/.test(zoneRaw)) {
+    const zoneNum = Number(zoneRaw);
+    if (zoneNum >= 0 && zoneNum < 100) zone = zoneNum;
+  }
+
+  return { team, map, tab, side, utilCat, showRays, demo, replay, rt, cmp, veto, zone };
 }
 
 export function buildUrlSearch(input: {
@@ -78,7 +104,8 @@ export function buildUrlSearch(input: {
   demo: boolean;
   compareId?: string | null;
   defaultCompareId?: string | null;
-  vetoAuto?: boolean;
+  veto?: VetoParam;
+  zone?: number | null;
 }): string {
   const params = new URLSearchParams();
   params.set("team", input.teamId);
@@ -87,13 +114,20 @@ export function buildUrlSearch(input: {
   params.set("side", normalizeSide(input.tab, input.side));
   if (input.tab === "utility" && input.utilCat === "thrown") params.set("cat", "thrown");
   if (input.tab === "utility" && input.showRays) params.set("rays", "1");
+  if (input.tab === "utility" && input.zone != null && Number.isInteger(input.zone) && input.zone >= 0) {
+    params.set("zone", String(input.zone));
+  }
   if (input.tab === "prep") {
     if (input.compareId && input.compareId !== input.teamId) {
       params.set("cmp", input.compareId);
     } else if (input.compareId === null && input.defaultCompareId != null) {
       params.set("cmp", "off");
     }
-    if (input.vetoAuto) params.set("veto", "auto");
+    if (input.veto === "auto") {
+      params.set("veto", "auto");
+    } else if (Array.isArray(input.veto) && input.veto.length > 0) {
+      params.set("veto", input.veto.join(","));
+    }
   }
   if (input.demo) params.set("demo", "1");
   return params.toString();

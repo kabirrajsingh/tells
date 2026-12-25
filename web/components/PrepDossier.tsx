@@ -22,6 +22,7 @@ import {
   vetoSequenceForPoolSize,
 } from "@/lib/veto";
 import type { Card, TeamDoc, TeamRef } from "@/lib/types";
+import type { VetoParam } from "@/lib/urlState";
 
 interface Props {
   team: TeamDoc;
@@ -31,9 +32,13 @@ interface Props {
   defaultCompareId?: string | null;
   compareId?: string | null;
   onCompareChange?: (next: string | null) => void;
-  autoVeto?: boolean;
-  onVetoAutoChange?: (active: boolean) => void;
+  vetoParam?: VetoParam;
+  onVetoParamChange?: (next: VetoParam) => void;
   onSelectMap: (map: string, card?: Card) => void;
+}
+
+function sameStringList(a: string[], b: string[]): boolean {
+  return a.length === b.length && a.every((v, i) => v === b[i]);
 }
 
 function wrClass(wins: number | undefined, rounds: number): string | undefined {
@@ -59,8 +64,8 @@ export default function PrepDossier({
   defaultCompareId,
   compareId,
   onCompareChange,
-  autoVeto,
-  onVetoAutoChange,
+  vetoParam,
+  onVetoParamChange,
   onSelectMap,
 }: Props) {
   const [sortKey, setSortKey] = useState<SortKey>("rounds");
@@ -168,10 +173,26 @@ export default function PrepDossier({
   }, [team.id, activeCompareId]);
 
   useEffect(() => {
-    if (autoVeto && compareTeam && compareTeam.id === activeCompareId && vetoPool.length >= 3) {
-      setVetoPicks(suggestBo3Veto(vetoPool));
+    if (!compareTeam || compareTeam.id !== activeCompareId || vetoPool.length < 3) return;
+    if (vetoParam === "auto") {
+      const next = suggestBo3Veto(vetoPool);
+      setVetoPicks((cur) => (sameStringList(cur, next) ? cur : next));
+    } else if (Array.isArray(vetoParam)) {
+      const poolSet = new Set(vetoPool.map((e) => e.map));
+      const seen = new Set<string>();
+      const valid: string[] = [];
+      for (const m of vetoParam) {
+        if (valid.length >= vetoSeq.length) break;
+        if (poolSet.has(m) && !seen.has(m)) {
+          seen.add(m);
+          valid.push(m);
+        }
+      }
+      setVetoPicks((cur) => (sameStringList(cur, valid) ? cur : valid));
+    } else if (onVetoParamChange) {
+      setVetoPicks((cur) => (cur.length === 0 ? cur : []));
     }
-  }, [autoVeto, compareTeam, activeCompareId, vetoPool]);
+  }, [vetoParam, compareTeam, activeCompareId, vetoPool, vetoSeq.length, onVetoParamChange]);
 
   const resolvedVeto = useMemo(
     () =>
@@ -180,6 +201,17 @@ export default function PrepDossier({
         : [],
     [compareTeam, vetoSeq.length, vetoPool, vetoPicks, team.maps],
   );
+  const seriesSteps = useMemo(() => {
+    let pickNum = 0;
+    const items: { step: (typeof resolvedVeto)[number]; map: string; lbl: string }[] = [];
+    for (const s of resolvedVeto) {
+      if ((s.action === "pick" || s.action === "decider") && s.map != null) {
+        const lbl = s.action === "decider" ? "Decider" : `Map ${++pickNum}`;
+        items.push({ step: s, map: s.map, lbl });
+      }
+    }
+    return items;
+  }, [resolvedVeto]);
   const usedMaps = useMemo(
     () => new Set(resolvedVeto.flatMap((s) => (s.map ? [s.map] : []))),
     [resolvedVeto],
@@ -410,8 +442,9 @@ export default function PrepDossier({
                     type="button"
                     className="btn primary"
                     onClick={() => {
-                      setVetoPicks(suggestBo3Veto(vetoPool));
-                      onVetoAutoChange?.(true);
+                      const next = suggestBo3Veto(vetoPool);
+                      setVetoPicks(next);
+                      onVetoParamChange?.("auto");
                     }}
                   >
                     Auto-suggest BO3
@@ -421,8 +454,9 @@ export default function PrepDossier({
                     className="btn"
                     disabled={vetoPicks.length === 0}
                     onClick={() => {
-                      setVetoPicks((prev) => prev.slice(0, -1));
-                      onVetoAutoChange?.(false);
+                      const next = vetoPicks.slice(0, -1);
+                      setVetoPicks(next);
+                      onVetoParamChange?.(next.length > 0 ? next : null);
                     }}
                   >
                     Undo
@@ -433,7 +467,7 @@ export default function PrepDossier({
                     disabled={vetoPicks.length === 0}
                     onClick={() => {
                       setVetoPicks([]);
-                      onVetoAutoChange?.(false);
+                      onVetoParamChange?.(null);
                     }}
                   >
                     Reset
@@ -460,7 +494,20 @@ export default function PrepDossier({
                       className={`veto-slot is-${step.action}${nextSlot?.index === step.index ? " is-next" : ""}`}
                     >
                       <div className="veto-slot-label">{slotLabel}</div>
-                      <div className="veto-slot-map">{step.map ? mapTitle(step.map) : "—"}</div>
+                      <div className="veto-slot-map">
+                        {step.map ? (
+                          <button
+                            type="button"
+                            className="veto-map-btn"
+                            onClick={() => onSelectMap(step.map!)}
+                            title={`Scout ${mapTitle(step.map)}`}
+                          >
+                            {mapTitle(step.map)}
+                          </button>
+                        ) : (
+                          "—"
+                        )}
+                      </div>
                       <div
                         className={edgeCls ? `veto-slot-edge ${edgeCls}` : "veto-slot-edge"}
                         title={
@@ -483,6 +530,22 @@ export default function PrepDossier({
                   );
                 })}
               </div>
+              {seriesSteps.length > 0 && (
+                <div className="veto-series-row">
+                  <span className="veto-pool-label">Series maps:</span>
+                  {seriesSteps.map(({ step: s, map, lbl }) => (
+                    <button
+                      type="button"
+                      key={s.index}
+                      className={s.action === "decider" ? "veto-series-pill is-decider" : "veto-series-pill is-pick"}
+                      onClick={() => onSelectMap(map)}
+                      title={`Open scouting view for ${mapTitle(map)}`}
+                    >
+                      {lbl} {mapTitle(map)}{s.entry ? ` (${fmtPp(s.entry.pp)})` : ""}
+                    </button>
+                  ))}
+                </div>
+              )}
               {nextSlot && nextSlot.action !== "decider" && remainingPool.length > 0 && (
                 <div className="veto-pool-row no-print">
                   <span className="veto-pool-label">
@@ -495,8 +558,9 @@ export default function PrepDossier({
                       className="chip"
                       title={`${compareName} ${e.cmpRounds} rds vs ${scoutName} ${e.teamRounds} rds${e.lowSample ? " (low sample)" : ""}`}
                       onClick={() => {
-                        setVetoPicks((prev) => [...prev, e.map]);
-                        onVetoAutoChange?.(false);
+                        const next = [...vetoPicks, e.map];
+                        setVetoPicks(next);
+                        onVetoParamChange?.(next);
                       }}
                     >
                       {mapTitle(e.map)} {fmtPp(e.pp)}{e.lowSample ? " *" : ""}
