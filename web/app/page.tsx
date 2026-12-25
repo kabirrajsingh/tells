@@ -87,7 +87,7 @@ export default function Home() {
         if (parsed.rt !== undefined) wantReplayTimeRef.current = parsed.rt;
         if (parsed.tab) setTab(parsed.tab);
         if (parsed.side) setSide(parsed.side);
-        if (parsed.map) setMapName(parsed.map);
+        if (parsed.map && ix.maps.some((m) => m.name === parsed.map)) setMapName(parsed.map);
         const opp = ix.teams.filter((t) => t.c9gcOpponent);
         const def = [...opp].sort((a, b) => byTotalRounds(b) - byTotalRounds(a))[0] ?? ix.teams[0];
         if (!def) {
@@ -360,12 +360,14 @@ export default function Home() {
     const emptyOp = { sightings: 0, kills: 0 };
     if (!tm || !activeMap || !team || !index) return { marks: [] as Mark[], heat: null, opCounts: emptyOp };
     if (tab === "utility") {
+      const hasZoneFocus = Boolean(focus && focus.zones.length > 0);
       const marks: Mark[] = filtered.map((p) => {
         const pl = index.placeables[p[0]];
         const patchLabel = p[13] != null && tm.patches?.[p[13]] ? ` · Patch ${tm.patches[p[13]]}` : "";
         return {
           x: p[4], y: p[5], x2: p[6], y2: p[7], ax: p[9], ay: p[10],
           color: ABILITY_COLOURS[p[0]], shape: ABILITY_SHAPES[p[0]], r: pl.kind === "thrown" ? 2.6 : 3,
+          dim: hasZoneFocus ? !focus!.zones.includes(p[8]) : false,
           tip: `${pl.label} (${pl.agent}) · ${p[1] ? "defence" : "attack"}${patchLabel}\n` +
             `${p[2] < 0 ? "Buy phase" : `${p[2].toFixed(0)} s`} · ${activeMap.zones[p[8]]?.name ?? ""}\n` +
             `${playerName(team, p[3], ctx)} · round ${p[12] ? "won" : "lost"}`,
@@ -596,6 +598,13 @@ export default function Home() {
           >
             {linkStatus === "copied" ? "Copied link!" : linkStatus === "error" ? "Copy failed" : "Copy link"}
           </button>
+          <span className="sr-only" role="status" aria-live="polite">
+            {linkStatus === "copied"
+              ? "Link copied to clipboard"
+              : linkStatus === "error"
+                ? "Could not copy link"
+                : ""}
+          </span>
           <Link href={demo ? "/label?demo=1" : "/label"} className="link">Callouts</Link>
           <Link href={demo ? "/method?demo=1" : "/method"} className="link">How it works</Link>
         </div>
@@ -923,12 +932,28 @@ export default function Home() {
                   Clear focus ×
                 </button>
               )}
-              {tab === "utility" && (
-                <span className="n">
-                  n = {filtered.length} landings in {new Set(filtered.map((p) => p[11])).size} rounds
-                  {ev ? ` (${pct(new Set(filtered.map((p) => p[11])).size, ev.rounds)} of rounds)` : ""}
-                </span>
-              )}
+              {tab === "utility" && (() => {
+                const utilRounds = new Set(filtered.map((p) => p[11])).size;
+                const utilDenom = ev
+                  ? ev.wins != null && outcomeFilter === "won"
+                    ? ev.wins
+                    : ev.wins != null && outcomeFilter === "lost"
+                      ? Math.max(0, ev.rounds - ev.wins)
+                      : ev.rounds
+                  : null;
+                const utilLabel =
+                  ev && ev.wins != null && outcomeFilter === "won"
+                    ? "of won rounds"
+                    : ev && ev.wins != null && outcomeFilter === "lost"
+                      ? "of lost rounds"
+                      : "of rounds";
+                return (
+                  <span className="n">
+                    n = {filtered.length} landings in {utilRounds} rounds
+                    {utilDenom != null ? ` (${pct(utilRounds, utilDenom)} ${utilLabel})` : ""}
+                  </span>
+                );
+              })()}
               {tab === "operator" && (
                 <span className="n">
                   n = {opCounts.sightings} sightings · {opCounts.kills} kills
@@ -963,6 +988,7 @@ export default function Home() {
                     evidence={ev}
                     demo={demo}
                     outcomeFilter={outcomeFilter}
+                    canComputeZoneImpact={outcomeFilter === "all" && patchFilter === "all" && compFilter === "all"}
                     activeZones={focus?.zones ?? []}
                     onZone={toggleZoneFocus}
                   />

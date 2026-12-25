@@ -158,6 +158,15 @@ button.kbar { width: calc(100% + 12px); border: 0; background: transparent; text
 .kbar.clickable:hover, .kbar.active { background: var(--surface-2); }
 .kbar-label { font-size: 12.5px; margin-bottom: 3px; }
 .zone-wr { color: var(--text-muted); font-size: 11px; margin-left: 6px; font-variant-numeric: tabular-nums; white-space: nowrap; }
+.zone-impact-box {
+  background: var(--surface-2); border: 1px solid var(--line); border-left: 3px solid var(--accent);
+  border-radius: 6px; padding: 8px 10px; margin: 0 0 10px;
+  font-size: 12px; color: var(--text-secondary); font-variant-numeric: tabular-nums;
+}
+.zone-impact-head {
+  display: flex; justify-content: space-between; align-items: baseline; gap: 8px; margin-bottom: 2px;
+  color: var(--text-primary);
+}
 .kbar-row { display: flex; align-items: center; gap: 8px; }
 .kbar-track { position: relative; flex: 1; height: 6px; background: var(--surface-3); border-radius: 3px; overflow: visible; }
 .kbar-fill { height: 100%; max-width: 100%; background: var(--accent); border-radius: 3px; }

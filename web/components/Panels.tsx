@@ -8,6 +8,7 @@ import {
   summarizeOperatorSide,
   summarizeUtilityByAbility,
   summarizeUtilityTiming,
+  summarizeZoneImpact,
   tellLiftPp,
 } from "@/lib/scouting";
 import { KILL_COLOUR, WINDOW_COLOURS } from "@/lib/style";
@@ -200,12 +201,17 @@ export function Cards({
         );
       })}
       </div>
+      {shown.length > 16 && (
+        <p className="fine">
+          Showing top 16 of {shown.length} cards ranked by Wilson lower bound. Filter by category above to view more.
+        </p>
+      )}
     </>
   );
 }
 
 export function UtilityPanel({
-  index, placements, map, evidence, demo = false, outcomeFilter = "all", activeZones, onZone,
+  index, placements, map, evidence, demo = false, outcomeFilter = "all", canComputeZoneImpact = false, activeZones, onZone,
 }: {
   index: IndexDoc;
   placements: PlacementRow[];
@@ -213,6 +219,7 @@ export function UtilityPanel({
   evidence: Evidence | null;
   demo?: boolean;
   outcomeFilter?: "all" | "won" | "lost";
+  canComputeZoneImpact?: boolean;
   activeZones?: number[];
   onZone: (z: number) => void;
 }) {
@@ -245,6 +252,10 @@ export function UtilityPanel({
       : outcomeFilter === "lost"
         ? "lost rounds with ≥1 landing"
         : "rounds with ≥1 landing in the zone";
+  const zoneImpact =
+    canComputeZoneImpact && activeZones?.length === 1 && evidence?.wins != null
+      ? summarizeZoneImpact(placements, activeZones[0], evidence.rounds, evidence.wins)
+      : null;
   return (
     <div>
       <h4>Where it lands <small>{whereSub}</small></h4>
@@ -252,6 +263,20 @@ export function UtilityPanel({
         <p className="muted" style={{ fontSize: 12, margin: "-2px 0 8px", fontVariantNumeric: "tabular-nums" }}>
           Filtered sample: {pct(overallWins, overallRounds.size)} WR ({overallWins}/{overallRounds.size} rounds)
         </p>
+      )}
+      {zoneImpact && (
+        <div className="zone-impact-box">
+          <div className="zone-impact-head">
+            <strong>{map.zones[zoneImpact.zoneId]?.name ?? `Zone ${zoneImpact.zoneId}`} WR impact</strong>
+            <span className={zoneImpact.deltaPp > 0 ? "wr-good" : zoneImpact.deltaPp < 0 ? "wr-bad" : "muted"}>
+              {zoneImpact.deltaPp > 0 ? `+${zoneImpact.deltaPp}` : zoneImpact.deltaPp < 0 ? `−${Math.abs(zoneImpact.deltaPp)}` : "0"} pp
+            </span>
+          </div>
+          <div>
+            {pct(zoneImpact.withWins, zoneImpact.withRounds)} WR with utility ({zoneImpact.withWins}/{zoneImpact.withRounds}) vs{" "}
+            {pct(zoneImpact.withoutWins, zoneImpact.withoutRounds)} without ({zoneImpact.withoutWins}/{zoneImpact.withoutRounds})
+          </div>
+        </div>
       )}
       {zones.length === 0 && <p className="muted">No utility for this filter.</p>}
       {zones.map(([z, rs]) => {
@@ -382,7 +407,14 @@ export function OperatorPanel({
           <KBar key={b} k={op.byBuy[b].op} n={op.byBuy[b].rounds} label={`${b === "full" ? "Full buy" : b === "half" ? "Half / force" : "Eco"} rounds`} />
         ))
       )}
-      <h4>Who holds it <small>{op.opRounds} Operator rounds</small></h4>
+      <h4>
+        Who holds it{" "}
+        <small>
+          {op.opRounds !== opSum.opRounds
+            ? `${op.opRounds} Op holds across ${opSum.opRounds} Op rounds`
+            : `${opSum.opRounds} Operator rounds`}
+        </small>
+      </h4>
       {op.opRounds === 0 || op.holders.length === 0 ? (
         <p className="muted">No Operator rounds recorded on this side.</p>
       ) : (

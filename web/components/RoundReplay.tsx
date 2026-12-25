@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useMemo, useRef, useState } from "react";
-import { placeReplayLabels, type ReplayLabelInput, type ReplayObstacle } from "@/lib/demoReplay";
+import { cleanPlantSite, placeReplayLabels, type ReplayLabelInput, type ReplayObstacle } from "@/lib/demoReplay";
 import { agentTitle } from "@/lib/format";
 import type { DecodedMap, ReplayClip } from "@/lib/types";
 
@@ -42,12 +42,8 @@ function formatCueText(agent: string, label: string): string {
 }
 
 function formatPlantCanvasLabel(label: string): string {
-  const clean = label.trim().replace(/(?:\s+(?:site|plant))+$/i, "").trim();
+  const clean = cleanPlantSite(label);
   return clean ? `${clean} Plant` : "Plant";
-}
-
-function stripPlantSuffix(label: string): string {
-  return label.trim().replace(/\s+plant$/i, "").trim();
 }
 
 function drawHaloText(
@@ -181,15 +177,11 @@ export default function RoundReplay({ map, clips, title, demoNote, initialT, onC
     };
   }, []);
 
-  const didMountClipRef = useRef(false);
-  useEffect(() => {
-    if (!didMountClipRef.current) {
-      didMountClipRef.current = true;
-      return;
-    }
+  function selectClip(nextIdx: number) {
+    setClipIdx(nextIdx);
     setT(MIN_T);
     setPlaying(!prefersReducedMotion());
-  }, [clipIdx]);
+  }
 
   useEffect(() => {
     if (!playing) return;
@@ -309,7 +301,7 @@ export default function RoundReplay({ map, clips, title, demoNote, initialT, onC
 
     // Draw subtle motion trails between consecutive pos samples per (side, agent)
     for (const e of active) {
-      if (e.kind === "cue") cueEvt = e;
+      if (e.kind === "cue" && !cueEvt) cueEvt = e;
       if (e.kind === "plant") plantEvt = e;
       if (e.kind !== "pos") continue;
       const key = `${e.side}:${e.agent}`;
@@ -525,7 +517,7 @@ export default function RoundReplay({ map, clips, title, demoNote, initialT, onC
               key={i}
               className={i === clipIdx ? "chip on" : "chip"}
               aria-pressed={i === clipIdx}
-              onClick={() => setClipIdx(i)}
+              onClick={() => selectClip(i)}
             >
               Example {i + 1} ({c.round}) · {c.won ? "ATK won" : "DEF won"}
             </button>
@@ -551,8 +543,10 @@ export default function RoundReplay({ map, clips, title, demoNote, initialT, onC
               if (e.kind === "cue") {
                 text = `TELL ${formatCueText(e.agent, e.label)}`;
               } else if (e.kind === "plant") {
-                const clean = stripPlantSuffix(e.label);
-                text = `PLANT ${e.agent ? `${agentTitle(e.agent)}` : ""}${clean ? `${e.agent ? " " : ""}${clean}` : ""}`;
+                const clean = cleanPlantSite(e.label);
+                text = ["PLANT", e.agent ? agentTitle(e.agent) : "", clean ? `${clean} Site` : ""]
+                  .filter(Boolean)
+                  .join(" ");
               } else {
                 text = `${e.kind === "kill" ? "KILL " : ""}${e.agent ? `${agentTitle(e.agent)} ` : ""}${e.label}`;
               }

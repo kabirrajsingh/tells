@@ -6,6 +6,27 @@ import { loadIndex, loadMap } from "@/lib/data";
 import { mapTitle } from "@/lib/format";
 import type { DecodedMap, IndexDoc } from "@/lib/types";
 
+function compassSiteNames(sites: Array<{ x: number; y: number }>): string[] {
+  if (sites.length === 1) return ["Site"];
+  if (sites.length === 0) return [];
+  const xs = sites.map((s) => s.x);
+  const ys = sites.map((s) => s.y);
+  const spreadX = Math.max(...xs) - Math.min(...xs);
+  const spreadY = Math.max(...ys) - Math.min(...ys);
+  const axis = spreadX >= spreadY ? "x" : "y";
+  const order = sites
+    .map((s, idx) => ({ idx, val: axis === "x" ? s.x : s.y }))
+    .sort((a, b) => a.val - b.val)
+    .map((o) => o.idx);
+  let labels = axis === "x" ? ["West", "Centre", "East"] : ["South", "Centre", "North"];
+  if (sites.length === 2) labels = [labels[0], labels[2]];
+  const out = new Array<string>(sites.length).fill("");
+  order.forEach((siteIdx, rank) => {
+    out[siteIdx] = labels[rank] ?? `Site ${rank + 1}`;
+  });
+  return out;
+}
+
 export default function LabelPage() {
   const [index, setIndex] = useState<IndexDoc | null>(null);
   const [mapName, setMapName] = useState<string>("haven");
@@ -50,7 +71,7 @@ export default function LabelPage() {
         if (cancelled) return;
         setMap(m);
         const sn: Record<string, string> = {};
-        m.sites.forEach((s) => { sn[s.name] = s.name; });
+        m.sites.forEach((s, i) => { sn[String(i)] = s.name; });
         setBaseSites(sn);
         setSiteNames({ ...sn });
         const zn: Record<string, string> = {};
@@ -149,7 +170,7 @@ export default function LabelPage() {
       ctx.stroke();
       ctx.fillStyle = "#fff";
       ctx.font = "700 11px ui-sans-serif";
-      ctx.fillText(siteNames[s.name] ?? s.name, x, y);
+      ctx.fillText(siteNames[String(i)] ?? s.name, x, y);
     });
   }, [map, base, selected, zoneNames, siteNames]);
 
@@ -237,13 +258,34 @@ export default function LabelPage() {
         setError("Invalid schema: sites must be an object mapping site keys to string labels.");
         return;
       }
+      const compass = compassSiteNames(map.sites);
+      const compassByLower = new Map<string, string>();
+      const currentByLower = new Map<string, string>();
+      map.sites.forEach((_, i) => {
+        const posKey = String(i);
+        const compassLabel = compass[i]?.toLowerCase();
+        if (compassLabel && !compassByLower.has(compassLabel)) {
+          compassByLower.set(compassLabel, posKey);
+        }
+        const currentLabel = baseSites[posKey]?.toLowerCase();
+        if (currentLabel && !currentByLower.has(currentLabel)) {
+          currentByLower.set(currentLabel, posKey);
+        }
+      });
       for (const [key, val] of Object.entries(doc.sites as Record<string, unknown>)) {
         if (typeof val !== "string") {
           setError(`Invalid schema: sites["${key}"] must be a string.`);
           return;
         }
+        let targetKey: string | undefined;
         if (Object.prototype.hasOwnProperty.call(baseSites, key)) {
-          siteUpdates[key] = val;
+          targetKey = key;
+        } else {
+          const lower = key.toLowerCase();
+          targetKey = compassByLower.get(lower) ?? currentByLower.get(lower);
+        }
+        if (targetKey !== undefined) {
+          siteUpdates[targetKey] = val;
           appliedSites += 1;
         } else {
           skipped += 1;
@@ -340,14 +382,14 @@ export default function LabelPage() {
         </div>
         <div className="panel" style={{ maxHeight: 680, overflowY: "auto" }}>
           <h4>Sites</h4>
-          {(map?.sites ?? []).map((s, i) => (
-            <label key={s.name} className={`label-row${selected?.kind === "site" && selected.id === i ? " active" : ""}`}>
-              <span>{s.name}</span>
+          {(map?.sites ?? []).map((_, i) => (
+            <label key={String(i)} className={`label-row${selected?.kind === "site" && selected.id === i ? " active" : ""}`}>
+              <span>#{i}</span>
               <input
                 type="text"
-                value={siteNames[s.name] ?? ""}
+                value={siteNames[String(i)] ?? ""}
                 onFocus={() => setSelected({ kind: "site", id: i })}
-                onChange={(e) => setSiteNames((prev) => ({ ...prev, [s.name]: e.target.value }))}
+                onChange={(e) => setSiteNames((prev) => ({ ...prev, [String(i)]: e.target.value }))}
               />
             </label>
           ))}

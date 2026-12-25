@@ -30,6 +30,16 @@ export interface PlacedReplayLabel extends ReplayLabelInput {
   h: number;
 }
 
+export function cleanPlantSite(label: string): string {
+  const trimmed = label.trim();
+  const cleaned = trimmed
+    .replace(/^plant\s+/i, "")
+    .replace(/(?:\s+(?:site|plant))+$/i, "")
+    .trim();
+  if (!cleaned) return trimmed;
+  return cleaned.length === 1 ? cleaned.toUpperCase() : cleaned;
+}
+
 const LABEL_Y_OFFSETS = [0, -14, 14, -26, 26, -38, 38] as const;
 
 export function placeReplayLabels(

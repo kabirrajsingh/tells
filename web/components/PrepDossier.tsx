@@ -235,7 +235,7 @@ export default function PrepDossier({
                 </select>
               )}
               {compareLoading && <span className="muted" style={{ fontSize: 12 }} role="status">Loading comparison…</span>}
-              {!compareLoading && compareError && <span className="muted" style={{ fontSize: 12 }}>{compareError}</span>}
+              {!compareLoading && compareError && <span className="muted" style={{ fontSize: 12 }} role="alert">{compareError}</span>}
             </div>
           )}
         </div>
@@ -243,6 +243,13 @@ export default function PrepDossier({
           <button type="button" className="btn" onClick={copyMarkdownBrief}>
             {copyStatus === "copied" ? "Copied!" : copyStatus === "error" ? "Copy failed" : "Copy Markdown Brief"}
           </button>
+          <span className="sr-only" role="status" aria-live="polite">
+            {copyStatus === "copied"
+              ? "Match prep Markdown brief copied to clipboard"
+              : copyStatus === "error"
+                ? "Could not copy Markdown brief"
+                : ""}
+          </span>
           <button type="button" className="btn primary" onClick={() => window.print()}>
             Export Match Prep (PDF / Print)
           </button>
@@ -302,7 +309,12 @@ export default function PrepDossier({
               </div>
               <div className="prep-h2h-item">
                 <span className="prep-h2h-label">BO3 Veto lean</span>
-                {h2h.picks.length > 0 || h2h.bans.length > 0 ? (
+                {h2h.qualifiedCount === 0 ? (
+                  <>
+                    <span className="prep-h2h-value muted">Need ≥15 rds</span>
+                    <span className="prep-h2h-sub">Min 15 rds on both teams</span>
+                  </>
+                ) : h2h.picks.length > 0 || h2h.bans.length > 0 ? (
                   <>
                     <div className="prep-h2h-veto">
                       {h2h.picks.length > 0 && (

@@ -5,12 +5,13 @@ import {
   summarizeOperatorSide,
   summarizeUtilityByAbility,
   summarizeUtilityTiming,
+  summarizeZoneImpact,
   tellLiftPp,
 } from "../lib/scouting.ts";
 
-function makeRow(abilityIdx, t, roundKey, won) {
+function makeRow(abilityIdx, t, roundKey, won, zone = 2) {
   // [ability, side, t, player, lx, ly, x2, y2, zone, px, py, roundKey, won]
-  return [abilityIdx, 1, t, 0, 10, 20, null, null, 2, 5, 10, roundKey, won];
+  return [abilityIdx, 1, t, 0, 10, 20, null, null, zone, 5, 10, roundKey, won];
 }
 
 const placeables = [
@@ -178,6 +179,106 @@ describe("summarizeOperatorSide", () => {
       duelWinRate: null,
       shift: null,
     });
+  });
+
+  it("uses sum of byBuy op counts on double-Operator rounds and falls back when byBuy is empty", () => {
+    const doubleOp = {
+      byBuy: {
+        full: { rounds: 100, op: 40 },
+        half: { rounds: 33, op: 7 },
+        eco: { rounds: 20, op: 1 },
+      },
+      opRounds: 49,
+      holders: [
+        { player: 0, rounds: 35 },
+        { player: 1, rounds: 14 },
+      ],
+      windows: [],
+      firstDuels: { n: 0, won: 0 },
+      kills: [],
+    };
+    const res = summarizeOperatorSide(doubleOp);
+    assert.equal(res.totalRounds, 153);
+    assert.equal(res.opRounds, 48);
+    assert.equal(res.opRate, 48 / 153);
+
+    const emptyByBuy = {
+      byBuy: {},
+      opRounds: 5,
+      holders: [{ player: 0, rounds: 5 }],
+      windows: [],
+      firstDuels: { n: 0, won: 0 },
+      kills: [],
+    };
+    const fallbackRes = summarizeOperatorSide(emptyByBuy);
+    assert.equal(fallbackRes.totalRounds, 0);
+    assert.equal(fallbackRes.opRounds, 5);
+    assert.equal(fallbackRes.opRate, null);
+  });
+});
+
+describe("summarizeZoneImpact", () => {
+  it("computes positive delta and dedupes multiple placements per roundKey", () => {
+    const rows = [
+      makeRow(0, 5, 1, 1, 3),
+      makeRow(1, 12, 1, 1, 3), // duplicate round in same zone
+      makeRow(0, 5, 2, 1, 3),
+      makeRow(0, 5, 3, 1, 3),
+      makeRow(0, 5, 4, 0, 3),
+      makeRow(0, 5, 5, 1, 7), // different zone ignored
+    ];
+    // with: 3/4 (75%), total: 5/10 -> without: 2/6 (33.33%), delta = round(41.67) = 42
+    assert.deepEqual(summarizeZoneImpact(rows, 3, 10, 5), {
+      zoneId: 3,
+      withRounds: 4,
+      withWins: 3,
+      withoutRounds: 6,
+      withoutWins: 2,
+      deltaPp: 42,
+    });
+  });
+
+  it("computes negative delta", () => {
+    const rows = [
+      makeRow(0, 5, 1, 0, 4),
+      makeRow(0, 5, 2, 0, 4),
+      makeRow(0, 5, 3, 1, 4),
+      makeRow(0, 5, 4, 0, 4),
+    ];
+    // with: 1/4 (25%), total: 6/10 -> without: 5/6 (83.33%), delta = round(-58.33) = -58
+    assert.deepEqual(summarizeZoneImpact(rows, 4, 10, 6), {
+      zoneId: 4,
+      withRounds: 4,
+      withWins: 1,
+      withoutRounds: 6,
+      withoutWins: 5,
+      deltaPp: -58,
+    });
+  });
+
+  it("returns null when withRounds < 3 or withoutRounds < 3", () => {
+    const twoRows = [makeRow(0, 5, 1, 1, 2), makeRow(0, 5, 2, 0, 2)];
+    assert.equal(summarizeZoneImpact(twoRows, 2, 10, 5), null);
+
+    const fourRows = [
+      makeRow(0, 5, 1, 1, 2),
+      makeRow(0, 5, 2, 1, 2),
+      makeRow(0, 5, 3, 0, 2),
+      makeRow(0, 5, 4, 0, 2),
+    ];
+    assert.equal(summarizeZoneImpact(fourRows, 2, 6, 3), null);
+  });
+
+  it("returns null on invalid or overflow win bounds", () => {
+    const rows = [
+      makeRow(0, 5, 1, 1, 5),
+      makeRow(0, 5, 2, 1, 5),
+      makeRow(0, 5, 3, 1, 5),
+    ];
+    // withoutWins = 2 - 3 = -1 < 0
+    assert.equal(summarizeZoneImpact(rows, 5, 10, 2), null);
+    // withoutRounds = 6 - 3 = 3, withoutWins = 7 - 3 = 4 > 3
+    assert.equal(summarizeZoneImpact(rows, 5, 6, 7), null);
   });
 });
 

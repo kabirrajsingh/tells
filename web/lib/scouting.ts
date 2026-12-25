@@ -91,11 +91,15 @@ export interface OperatorSummary {
 }
 
 export function summarizeOperatorSide(op: OpSide): OperatorSummary {
+  const byBuyEntries = Object.values(op.byBuy);
   let totalRounds = 0;
-  for (const entry of Object.values(op.byBuy)) {
+  for (const entry of byBuyEntries) {
     totalRounds += entry.rounds;
   }
-  const opRate = totalRounds > 0 ? op.opRounds / totalRounds : null;
+  const opRounds = byBuyEntries.length > 0
+    ? byBuyEntries.reduce((sum, entry) => sum + entry.op, 0)
+    : op.opRounds;
+  const opRate = totalRounds > 0 ? opRounds / totalRounds : null;
   const duelWinRate = op.firstDuels.n > 0 ? op.firstDuels.won / op.firstDuels.n : null;
   const w0 = op.windows[0];
   const w1 = op.windows[1];
@@ -111,10 +115,56 @@ export function summarizeOperatorSide(op: OpSide): OperatorSummary {
   }
   return {
     totalRounds,
-    opRounds: op.opRounds,
+    opRounds,
     opRate,
     duelWinRate,
     shift,
+  };
+}
+
+export interface ZoneImpact {
+  zoneId: number;
+  withRounds: number;
+  withWins: number;
+  withoutRounds: number;
+  withoutWins: number;
+  deltaPp: number;
+}
+
+export function summarizeZoneImpact(
+  placements: PlacementRow[],
+  zoneId: number,
+  totalRounds: number,
+  totalWins: number,
+): ZoneImpact | null {
+  const withMap = new Map<number, number>();
+  for (const p of placements) {
+    if (p[8] === zoneId) withMap.set(p[11], p[12]);
+  }
+  const withRounds = withMap.size;
+  let withWins = 0;
+  for (const won of withMap.values()) {
+    if (won === 1) withWins += 1;
+  }
+  const withoutRounds = totalRounds - withRounds;
+  const withoutWins = totalWins - withWins;
+  if (
+    withRounds < 3 ||
+    withoutRounds < 3 ||
+    withoutWins < 0 ||
+    withoutWins > withoutRounds ||
+    withWins > withRounds
+  ) {
+    return null;
+  }
+  const deltaPp = Math.round((withWins / withRounds - withoutWins / withoutRounds) * 100);
+  return {
+    zoneId,
+    withRounds,
+    withWins,
+    withoutRounds,
+    withoutWins,
+    deltaPp,
   };
 }
 

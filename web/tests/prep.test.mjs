@@ -474,4 +474,27 @@ describe("prep helpers", () => {
       balancedMd.includes("- **BO3 Veto lean (±8 pp, ≥15 rds):** Balanced pool (no ±8 pp edges)"),
     );
   });
+
+  it("emits Need ≥15 rds on both teams for BO3 Veto lean when qualifiedCount === 0", () => {
+    const lowSampleScout = {
+      ...opponentTeam,
+      maps: {
+        bind: makeMap({ rounds: 12, wins: 3 }), // < 15 rds
+      },
+    };
+    const lowSampleCmp = {
+      ...c9gcTeam,
+      maps: {
+        bind: makeMap({ rounds: 20, wins: 18 }),
+      },
+    };
+    const md = buildPrepMarkdown(
+      lowSampleScout,
+      Object.entries(lowSampleScout.maps),
+      { demo: true, aliases },
+      lowSampleCmp,
+    );
+    assert.ok(md.includes("- **BO3 Veto lean (±8 pp, ≥15 rds):** Need ≥15 rds on both teams"));
+    assert.equal(md.includes("Balanced pool"), false);
+  });
 });

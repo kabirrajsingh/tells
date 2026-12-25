@@ -182,7 +182,12 @@ export function buildPrepMarkdown(
     if (h2h.bans.length > 0) {
       vetoParts.push(`Ban ${h2h.bans.map((e) => `${mapTitle(e.map)} (${fmtPp(e.pp)})`).join(", ")}`);
     }
-    const vetoText = vetoParts.length > 0 ? vetoParts.join(" · ") : "Balanced pool (no ±8 pp edges)";
+    const vetoText =
+      h2h.qualifiedCount === 0
+        ? "Need ≥15 rds on both teams"
+        : vetoParts.length > 0
+          ? vetoParts.join(" · ")
+          : "Balanced pool (no ±8 pp edges)";
     lines.push(
       `## Head-to-Head Summary (${compareName} vs ${scoutName})`,
       "",

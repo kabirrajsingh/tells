@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import { buildSyntheticDemoReplay, placeReplayLabels } from "../lib/demoReplay.ts";
+import { buildSyntheticDemoReplay, cleanPlantSite, placeReplayLabels } from "../lib/demoReplay.ts";
 
 const ALLOWED_CLIP_KEYS = new Set(["round", "won", "events"]);
 const ALLOWED_EVENT_KEYS = new Set(["t", "side", "agent", "x", "y", "kind", "label"]);
@@ -336,8 +336,15 @@ function runSuite() {
   const clearsCaptionY = plantLbl.y + plantLbl.h / 2 <= 210 || plantLbl.y - plantLbl.h / 2 >= 230;
   assert.equal(clearsCaptionY, true, `C Plant y=${plantLbl.y} (h=${plantLbl.h}) still overlaps caption band [210, 230]`);
 
+  // 9. Plant site label normalization for both judge-login ("Plant C") and synthetic ("C Site") clips
+  assert.equal(cleanPlantSite("Plant C"), "C");
+  assert.equal(cleanPlantSite("Plant B"), "B");
+  assert.equal(cleanPlantSite("C Site"), "C");
+  assert.equal(cleanPlantSite("A Site Plant"), "A");
+  assert.equal(cleanPlantSite("plant a site"), "A");
+
   console.log(
-    `OK: demoReplay.test.mjs passed (${clip.events.length} walkable events, 1 cue, 1 plant, deterministic, zero GRID keys, label placement verified)`,
+    `OK: demoReplay.test.mjs passed (${clip.events.length} walkable events, 1 cue, 1 plant, deterministic, zero GRID keys, label placement verified, plant site normalization verified)`,
   );
 }
 
