@@ -410,9 +410,11 @@ export function OperatorPanel({
       <h4>
         Who holds it{" "}
         <small>
-          {op.opRounds !== opSum.opRounds
+          {op.opRounds > opSum.opRounds
             ? `${op.opRounds} Op holds across ${opSum.opRounds} Op rounds`
-            : `${opSum.opRounds} Operator rounds`}
+            : op.opRounds < opSum.opRounds
+              ? `${op.opRounds} Op holds`
+              : `${opSum.opRounds} Operator rounds`}
         </small>
       </h4>
       {op.opRounds === 0 || op.holders.length === 0 ? (

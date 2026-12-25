@@ -57,14 +57,21 @@ export default function Home() {
   const [tellSiteFilter, setTellSiteFilter] = useState<number | null>(null);
   const [activeReplay, setActiveReplay] = useState<{ id: string; title: string; initialT?: number } | null>(null);
   const [error, setError] = useState<string | null>(null);
-  const [loadError, setLoadError] = useState<string | null>(null);
+  const [teamError, setTeamError] = useState<string | null>(null);
+  const [mapError, setMapError] = useState<string | null>(null);
+  const loadError = teamError ?? mapError;
   const [ready, setReady] = useState(false);
   const wantReplayRef = useRef(false);
   const wantReplayTimeRef = useRef<number | undefined>(undefined);
   const wantZoneRef = useRef<number | null>(null);
+  const mapNameRef = useRef<string | null>(null);
   const preserveFocusOnceRef = useRef(false);
   const tabRefs = useRef<Partial<Record<Tab, HTMLButtonElement | null>>>({});
   const linkTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+
+  useEffect(() => {
+    mapNameRef.current = mapName;
+  }, [mapName]);
 
   useEffect(() => {
     return () => {
@@ -85,7 +92,7 @@ export default function Home() {
         setAbilities(defAb);
         if (parsed.showRays) setShowRays(true);
         setDemo(parsed.demo);
-        if (parsed.replay) wantReplayRef.current = true;
+        wantReplayRef.current = parsed.tab === "tells" && parsed.replay;
         if (parsed.rt !== undefined) wantReplayTimeRef.current = parsed.rt;
         if (parsed.tab) setTab(parsed.tab);
         if (parsed.side) setSide(parsed.side);
@@ -105,7 +112,7 @@ export default function Home() {
               : undefined,
         );
         setVetoParam(parsed.veto);
-        wantZoneRef.current = parsed.zone;
+        wantZoneRef.current = parsed.tab == null || parsed.tab === "utility" ? parsed.zone : null;
         setReady(true);
       })
       .catch(() => setError("No data yet. Run the pipeline (see README) to generate web/public/data."));
@@ -147,7 +154,7 @@ export default function Home() {
         : compareChoice;
 
   const focusedZone =
-    tab === "utility" && focus && focus.site == null && focus.zones.length === 1
+    tab === "utility" && focus && focus.zones.length === 1
       ? focus.zones[0]
       : null;
 
@@ -164,7 +171,7 @@ export default function Home() {
       compareId: activeCompareId,
       defaultCompareId: prepCompare.defaultId,
       veto: vetoParam,
-      zone: focusedZone,
+      zone: focusedZone ?? (tab === "utility" ? wantZoneRef.current : null),
     });
     window.history.replaceState(null, "", qs ? `${window.location.pathname}?${qs}` : window.location.pathname);
   }, [ready, index, teamId, mapName, tab, side, utilCat, showRays, demo, activeCompareId, prepCompare.defaultId, vetoParam, focusedZone]);
@@ -173,12 +180,16 @@ export default function Home() {
     if (!teamId) return;
     let cancelled = false;
     setTeam(null);
-    setLoadError(null);
+    setTeamError(null);
     loadTeam(teamId)
       .then((t) => {
         if (cancelled) return;
         setTeam(t);
         const maps = Object.entries(t.maps).sort((a, b) => b[1].evidence.all.rounds - a[1].evidence.all.rounds);
+        if (mapNameRef.current && !t.maps[mapNameRef.current]) {
+          wantZoneRef.current = null;
+          wantReplayRef.current = false;
+        }
         setMapName((cur) => (cur && t.maps[cur] ? cur : maps[0]?.[0] ?? null));
         setPlayer(-1);
         setAgentFilter("all");
@@ -190,7 +201,7 @@ export default function Home() {
         setActiveReplay(null);
       })
       .catch(() => {
-        if (!cancelled) setLoadError("Could not load team data. Try another team or refresh.");
+        if (!cancelled) setTeamError("Could not load team data. Try another team or refresh.");
       });
     return () => {
       cancelled = true;
@@ -200,13 +211,13 @@ export default function Home() {
   useEffect(() => {
     if (!mapName) return;
     let cancelled = false;
-    setLoadError(null);
+    setMapError(null);
     loadMap(mapName)
       .then((m) => {
         if (!cancelled) setMap(m);
       })
       .catch(() => {
-        if (!cancelled) setLoadError(`Could not load map geometry for ${mapTitle(mapName)}.`);
+        if (!cancelled) setMapError(`Could not load map geometry for ${mapTitle(mapName)}.`);
       });
     if (preserveFocusOnceRef.current) {
       preserveFocusOnceRef.current = false;
@@ -286,6 +297,8 @@ export default function Home() {
   }, [team, tm, activeMap, tab, mapName, ctx]);
 
   function selectTeam(nextId: string) {
+    wantZoneRef.current = null;
+    wantReplayRef.current = false;
     setTeamId(nextId);
     setCompareChoice(undefined);
     setVetoParam(null);
@@ -304,6 +317,11 @@ export default function Home() {
   }
 
   function selectTab(next: Tab) {
+    if (next !== tab) {
+      setFocus(null);
+      wantZoneRef.current = null;
+      wantReplayRef.current = false;
+    }
     if (next === "tells") setSide("attacker");
     else if (next === "operator" && side === "both") setSide("defender");
     setTab(next);
@@ -518,6 +536,7 @@ export default function Home() {
       setMapName(m);
       onCard(c);
     } else {
+      setFocus(null);
       setMapName(m);
       selectTab("utility");
     }

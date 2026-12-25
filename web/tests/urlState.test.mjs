@@ -203,6 +203,7 @@ describe("urlState helpers", () => {
     assert.equal(parsedAuto.veto, "auto");
     assert.equal(parsedAuto.tab, "prep");
     assert.equal(parsedAuto.cmp, "79");
+    assert.equal(parseUrlState("?tab=prep&veto=AUTO").veto, "auto");
 
     assert.deepEqual(parseUrlState("?tab=prep&veto=sunset,lotus,abyss").veto, [
       "sunset",
@@ -219,6 +220,25 @@ describe("urlState helpers", () => {
     assert.equal(parseUrlState("?tab=prep&veto=").veto, null);
     assert.equal(parseUrlState("?tab=prep&veto=%20%20").veto, null);
     assert.equal(parseUrlState("?tab=prep").veto, null);
+
+    const noCmpCases = [null, undefined, "3429"];
+    for (const compareId of noCmpCases) {
+      for (const veto of ["auto", ["sunset", "lotus"]]) {
+        const qs = buildUrlSearch({
+          teamId: "3429",
+          mapName: null,
+          tab: "prep",
+          side: "defender",
+          utilCat: "placeable",
+          showRays: false,
+          demo: false,
+          compareId,
+          defaultCompareId: "79",
+          veto,
+        });
+        assert.equal(new URLSearchParams(qs).has("veto"), false);
+      }
+    }
 
     const nonPrepAutoQs = buildUrlSearch({
       teamId: "3429",

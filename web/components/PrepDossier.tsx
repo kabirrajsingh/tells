@@ -167,6 +167,7 @@ export default function PrepDossier({
     [compareTeam, maps],
   );
   const vetoSeq = useMemo(() => vetoSequenceForPoolSize(vetoPool.length), [vetoPool.length]);
+  const maxEditable = Math.max(0, vetoSeq.length - 1);
 
   useEffect(() => {
     setVetoPicks([]);
@@ -175,24 +176,27 @@ export default function PrepDossier({
   useEffect(() => {
     if (!compareTeam || compareTeam.id !== activeCompareId || vetoPool.length < 3) return;
     if (vetoParam === "auto") {
-      const next = suggestBo3Veto(vetoPool);
+      const next = suggestBo3Veto(vetoPool).slice(0, maxEditable);
       setVetoPicks((cur) => (sameStringList(cur, next) ? cur : next));
     } else if (Array.isArray(vetoParam)) {
       const poolSet = new Set(vetoPool.map((e) => e.map));
       const seen = new Set<string>();
       const valid: string[] = [];
       for (const m of vetoParam) {
-        if (valid.length >= vetoSeq.length) break;
+        if (valid.length >= maxEditable) break;
         if (poolSet.has(m) && !seen.has(m)) {
           seen.add(m);
           valid.push(m);
         }
       }
       setVetoPicks((cur) => (sameStringList(cur, valid) ? cur : valid));
+      if (onVetoParamChange && !sameStringList(valid, vetoParam)) {
+        onVetoParamChange(valid.length > 0 ? valid : null);
+      }
     } else if (onVetoParamChange) {
       setVetoPicks((cur) => (cur.length === 0 ? cur : []));
     }
-  }, [vetoParam, compareTeam, activeCompareId, vetoPool, vetoSeq.length, onVetoParamChange]);
+  }, [vetoParam, compareTeam, activeCompareId, vetoPool, maxEditable, onVetoParamChange]);
 
   const resolvedVeto = useMemo(
     () =>
@@ -442,7 +446,7 @@ export default function PrepDossier({
                     type="button"
                     className="btn primary"
                     onClick={() => {
-                      const next = suggestBo3Veto(vetoPool);
+                      const next = suggestBo3Veto(vetoPool).slice(0, maxEditable);
                       setVetoPicks(next);
                       onVetoParamChange?.("auto");
                     }}
@@ -520,9 +524,7 @@ export default function PrepDossier({
                       </div>
                       {step.sideRec && (
                         <div className="veto-side-note" title={step.sideRec.rationale}>
-                          {step.sideRec.chooser === "compare"
-                            ? `Start ${step.sideRec.side}`
-                            : `Expect ${scoutName} ${step.sideRec.side}`}
+                          {`${step.sideRec.chooser === "compare" ? compareName : scoutName} starts ${step.sideRec.side}`}
                           <span className="veto-side-sub">{step.sideRec.rationale}</span>
                         </div>
                       )}

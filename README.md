@@ -14,6 +14,9 @@
 ![Thrown utility trajectories with cast-to-landing aim rays (?demo=1)](docs/img/thrown-rays.png)
 *Thrown utility view with cast-to-landing aim rays (`?demo=1`, zero raw GRID data).*
 
+![Match Prep Dossier & 7-Step BO3 Veto Simulator (?demo=1)](docs/img/prep.png)
+*Match Prep Dossier with Head-to-Head comparison and the 7-step BO3 Veto Simulator (`?demo=1`, zero raw GRID data).*
+
 ## What a coach gets
 
 | View | What it answers |
@@ -24,7 +27,7 @@
 | **Predictability / Self-scout** | Predictability Index (0–100, Miller–Madow entropy) per map and side with percentiles across team-map profiles and a `MapPIChart` SVG (PI vs WR across maps). On attack, the least predictable quartile wins **55.5%** vs **50.8%** for the most predictable (+4.7 pp). |
 | **Match Prep Dossier (PDF / Print / Markdown)** | Sortable opponent map-pool table with Head-to-Head comparison vs. any team via a comparison dropdown (defaulting to Cloud9 GC / Cloud9; shareable via `?cmp=<teamId>` or `?cmp=off`), a BO3 Veto lean summary (`PICK`/`BAN` veto badges and WR edge), an **Interactive BO3 Veto Simulator** (7-step VCT/GC sequence `Ban 1 → Ban 2 → Pick 1 → Pick 2 → Ban 3 → Ban 4 → Decider`, 1-click `Auto-suggest BO3`, start-side guidance from ATK vs DEF WR splits, clickable `Series maps` / veto-slot drill-down, and shareable `?veto=sunset,lotus,...` custom or `?veto=auto` deep-links), Core Agents, ATK/DEF win rates, PI scores, and the top 3 highest-evidence cards per map (including Anti-strat cards). Exports the dossier and veto plan via high-contrast PDF/Print or Copy Markdown Brief; share the current view with the top-bar `Copy link` button. |
 | **Methodology (`/method`)** | Ray and throw diagrams, held-out error IQR chart, error-distribution bins, geometric plausibility across all 15 abilities, chronological backtest, PI vs win-rate quartiles, and 39-tournament coverage. |
-| **Callout Labeller (`/label`)** | Dev-only tool to rename auto-generated compass zones on all 12 maps to real VALORANT callouts. Supports JSON import (matching positional, compass, or current site keys), edit reset, and `geometry.py`-compatible positional export to `pipeline/tells/callouts/<map>.json`. |
+| **Callout Labeller (`/label`)** | Dev-only tool to customize the official VALORANT callouts shipped for all 12 maps. Supports JSON import (matching positional, compass, or current site keys), edit reset, and `geometry.py`-compatible positional export to `pipeline/tells/callouts/<map>.json`. |
 
 *Accessibility: WAI-ARIA keyboard tablist navigation (`ArrowLeft`/`ArrowRight`/`Home`/`End`), keyboard map zoom (`+`/`−`/`0`), `prefers-reduced-motion` support, skip link, live status region, and `RoundReplay` modal focus trap with arrow-key timeline scrubbing.*
 

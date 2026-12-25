@@ -241,9 +241,7 @@ export function formatVetoMarkdown(
     const edge = step.entry ? ` (${fmtPp(step.entry.pp)})` : "";
     const sideNote =
       step.action !== "ban" && step.sideRec
-        ? step.sideRec.chooser === "compare"
-          ? ` — Start ${step.sideRec.side} (${step.sideRec.rationale})`
-          : ` — Expect ${scoutName} Start ${step.sideRec.side} (${step.sideRec.rationale})`
+        ? ` — ${step.sideRec.chooser === "compare" ? compareName : scoutName} starts ${step.sideRec.side} (${step.sideRec.rationale})`
         : "";
     lines.push(`${step.index + 1}. **${header}:** ${mapTitle(step.map)}${edge}${sideNote}`);
 

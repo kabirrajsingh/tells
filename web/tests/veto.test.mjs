@@ -288,11 +288,27 @@ describe("veto planner helpers", () => {
       "",
       "1. **Cloud9 GC Ban 1:** Sunset (−15 pp)",
       "2. **Opponent A Ban 1:** Lotus (+15 pp)",
-      "3. **Cloud9 GC Pick 1:** Abyss (+10 pp) — Expect Opponent A Start DEF (50% DEF (10/20) vs 30% ATK (6/20))",
-      "4. **Opponent A Pick 1:** Ascent (−12 pp) — Start DEF (60% DEF (12/20) vs 40% ATK (8/20))",
+      "3. **Cloud9 GC Pick 1:** Abyss (+10 pp) — Opponent A starts DEF (50% DEF (10/20) vs 30% ATK (6/20))",
+      "4. **Opponent A Pick 1:** Ascent (−12 pp) — Cloud9 GC starts DEF (60% DEF (12/20) vs 40% ATK (8/20))",
       "5. **Cloud9 GC Ban 2:** Split (−5 pp)",
       "6. **Opponent A Ban 2:** Pearl (+3 pp)",
-      "7. **Decider:** Haven (0 pp) — Start ATK (70% ATK (14/20) vs 30% DEF (6/20))",
+      "7. **Decider:** Haven (0 pp) — Cloud9 GC starts ATK (70% ATK (14/20) vs 30% DEF (6/20))",
+      "",
+      "**Series maps:** Map 1 Abyss · Map 2 Ascent · Decider Haven",
+    ]);
+
+    // Cloud9 self-scouting names the actual side chooser explicitly instead of assuming Cloud9 is compare.
+    const selfScoutLines = formatVetoMarkdown(steps, "Opponent A", "Cloud9 GC");
+    assert.deepEqual(selfScoutLines, [
+      "## BO3 Veto Plan (Opponent A vs Cloud9 GC)",
+      "",
+      "1. **Opponent A Ban 1:** Sunset (−15 pp)",
+      "2. **Cloud9 GC Ban 1:** Lotus (+15 pp)",
+      "3. **Opponent A Pick 1:** Abyss (+10 pp) — Cloud9 GC starts DEF (50% DEF (10/20) vs 30% ATK (6/20))",
+      "4. **Cloud9 GC Pick 1:** Ascent (−12 pp) — Opponent A starts DEF (60% DEF (12/20) vs 40% ATK (8/20))",
+      "5. **Opponent A Ban 2:** Split (−5 pp)",
+      "6. **Cloud9 GC Ban 2:** Pearl (+3 pp)",
+      "7. **Decider:** Haven (0 pp) — Opponent A starts ATK (70% ATK (14/20) vs 30% DEF (6/20))",
       "",
       "**Series maps:** Map 1 Abyss · Map 2 Ascent · Decider Haven",
     ]);
@@ -303,5 +319,42 @@ describe("veto planner helpers", () => {
     assert.equal(partial[1].map, null);
     assert.equal(partial[2].map, null);
     assert.equal(partial[6].map, null);
+  });
+
+  it("auto-fills decider from 6 picks and clears Ban 2 plus Decider when popping to 5 picks", () => {
+    const scoutMaps = {
+      lotus: makeMap({ rounds: 100, wins: 50 }),
+      abyss: makeMap({ rounds: 100, wins: 50 }),
+      pearl: makeMap({ rounds: 100, wins: 50 }),
+      haven: makeMap({ rounds: 100, wins: 50 }),
+      split: makeMap({ rounds: 100, wins: 50 }),
+      ascent: makeMap({ rounds: 100, wins: 50 }),
+      sunset: makeMap({ rounds: 100, wins: 50 }),
+    };
+    const cmpMaps = {
+      lotus: makeMap({ rounds: 100, wins: 64 }),
+      abyss: makeMap({ rounds: 100, wins: 60 }),
+      pearl: makeMap({ rounds: 100, wins: 52 }),
+      haven: makeMap({ rounds: 100, wins: 51 }),
+      split: makeMap({ rounds: 100, wins: 45 }),
+      ascent: makeMap({ rounds: 100, wins: 38 }),
+      sunset: makeMap({ rounds: 100, wins: 34 }),
+    };
+    const pool = buildVetoPool(Object.entries(scoutMaps), makeTeam("c9gc", "Cloud9 GC", true, cmpMaps));
+    const suggested = suggestBo3Veto(pool);
+    assert.equal(suggested.length, 7);
+
+    const fromSix = resolveVetoSteps(pool, suggested.slice(0, 6), scoutMaps, cmpMaps);
+    assert.equal(fromSix.length, 7);
+    assert.deepEqual(fromSix.map((s) => s.map), suggested);
+    assert.equal(fromSix[6].action, "decider");
+    assert.equal(fromSix[6].map, suggested[6]);
+
+    const afterUndo = resolveVetoSteps(pool, suggested.slice(0, 5), scoutMaps, cmpMaps);
+    assert.deepEqual(afterUndo.slice(0, 5).map((s) => s.map), suggested.slice(0, 5));
+    assert.equal(afterUndo[5].label, "Ban 2");
+    assert.equal(afterUndo[5].map, null);
+    assert.equal(afterUndo[6].action, "decider");
+    assert.equal(afterUndo[6].map, null);
   });
 });

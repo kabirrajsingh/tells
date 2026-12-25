@@ -69,7 +69,7 @@ export function parseUrlState(search: string): ParsedUrlState {
 
   let veto: VetoParam = null;
   const vetoRaw = (params.get("veto") ?? "").trim();
-  if (vetoRaw === "auto") {
+  if (vetoRaw.toLowerCase() === "auto") {
     veto = "auto";
   } else if (vetoRaw !== "") {
     const seen = new Set<string>();
@@ -123,10 +123,12 @@ export function buildUrlSearch(input: {
     } else if (input.compareId === null && input.defaultCompareId != null) {
       params.set("cmp", "off");
     }
-    if (input.veto === "auto") {
-      params.set("veto", "auto");
-    } else if (Array.isArray(input.veto) && input.veto.length > 0) {
-      params.set("veto", input.veto.join(","));
+    if (input.compareId != null && input.compareId !== input.teamId) {
+      if (input.veto === "auto") {
+        params.set("veto", "auto");
+      } else if (Array.isArray(input.veto) && input.veto.length > 0) {
+        params.set("veto", input.veto.join(","));
+      }
     }
   }
   if (input.demo) params.set("demo", "1");
