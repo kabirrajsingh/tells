@@ -160,6 +160,7 @@ export function buildPrepMarkdown(
   maps: [string, TeamMap][],
   ctx: NameCtx,
   compareTeam: TeamDoc | null,
+  vetoMarkdownLines?: string[],
 ): string {
   const totalRounds = maps.reduce((s, [, d]) => s + d.evidence.all.rounds, 0);
   const totalWins = maps.reduce((s, [, d]) => s + (d.evidence.all.wins ?? 0), 0);
@@ -209,6 +210,9 @@ export function buildPrepMarkdown(
       `- **BO3 Veto lean (±8 pp, ≥15 rds):** ${vetoText}`,
       "",
     );
+  }
+  if (vetoMarkdownLines && vetoMarkdownLines.length > 0) {
+    lines.push(...vetoMarkdownLines, "");
   }
   lines.push(
     "## Map Pool",

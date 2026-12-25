@@ -29,7 +29,7 @@ TELLS is a visual VALORANT scouting tool (Cloud9 × JetBrains hackathon, Categor
 | Analysis + JSON export | `pipeline/tells/analyze.py` | `make analyze` |
 | Tests (synthetic maps only) | `pipeline/tests/` | `make test` |
 | Web app (Next.js 16 static export) | `web/` | `make dev`, `make web` (`npm run typecheck`, `npm run build`) |
-| Web unit tests (`9` suites) | `web/tests/` | `cd web && npm test` or "Web: unit tests" |
+| Web unit tests (`10` suites) | `web/tests/` | `cd web && npm test` or "Web: unit tests" |
 | Judge auth middleware (fail-closed) | `web/functions/_middleware.ts` | Tested in `web/tests/middleware.test.mjs` |
 | Shared IDE run configs (`8` total) | `.run/` | Incl. "Web: unit tests" and "Data safety check" |
 | Saved SQL for the Database tool window | `pipeline/queries/` | Run against `data/tells.duckdb` |

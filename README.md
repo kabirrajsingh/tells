@@ -22,7 +22,7 @@
 | **Operator profile** | Buy share by team buy (eco/half/full) with `byBuy` Op-round accuracy on double-Op rounds (`summarizeOperatorSide`), primary holders, and 0–20 s vs 20–40 s first sightings with a clickable `0–20 s → 20–40 s` presence and rotation summary. Also shows the aggressive/passive split, opening duels, and a kill map with toggles for `0–20 s` / `20–40 s`, Aggressive/Passive, Kill, and Sighting heatmaps. |
 | **Tells & 2D Round Replay** | Early cast cues predicting the plant site, such as *"Cloud9 GC's Omen uses dark cover from C Door in the first 15 s → they plant C 93% of the time (13/14; usually 41%)"* (`Held 88% later · 7/8`). Ranked by Wilson lower bound with backtest chips, a target-site filter (`All / A / B / C`) syncing map arrows and list, and base-rate lift markers (`+pp vs usual` on bars, `+pp` in map tooltips). One click jumps to the cue or plant in `RoundReplay` (focus trap, arrow-key scrubbing, `cleanPlantSite` real/synthetic plant-site normalization, and `placeReplayLabels` collision avoidance). Real clips stay behind judge login; `?demo=1` plays a synthetic preview with zero raw GRID data. |
 | **Predictability / Self-scout** | Predictability Index (0–100, Miller–Madow entropy) per map and side with percentiles across team-map profiles and a `MapPIChart` SVG (PI vs WR across maps). On attack, the least predictable quartile wins **55.5%** vs **50.8%** for the most predictable (+4.7 pp). |
-| **Match Prep Dossier (PDF / Print / Markdown)** | Sortable opponent map-pool table with Head-to-Head comparison vs. any team via a comparison dropdown (defaulting to Cloud9 GC / Cloud9; shareable via `?cmp=<teamId>` or `?cmp=off`), a BO3 Veto lean summary (`PICK`/`BAN` veto badges and WR edge), Core Agents, ATK/DEF win rates, PI scores, and the top 3 highest-evidence cards per map (including Anti-strat cards). Exports via high-contrast PDF/Print or Copy Markdown Brief; share the current view with the top-bar `Copy link` button. |
+| **Match Prep Dossier (PDF / Print / Markdown)** | Sortable opponent map-pool table with Head-to-Head comparison vs. any team via a comparison dropdown (defaulting to Cloud9 GC / Cloud9; shareable via `?cmp=<teamId>` or `?cmp=off`), a BO3 Veto lean summary (`PICK`/`BAN` veto badges and WR edge), an **Interactive BO3 Veto Simulator** (7-step VCT/GC sequence `Ban 1 → Ban 2 → Pick 1 → Pick 2 → Ban 3 → Ban 4 → Decider`, 1-click `Auto-suggest BO3`, start-side guidance from ATK vs DEF WR splits, and `?veto=auto` deep-link), Core Agents, ATK/DEF win rates, PI scores, and the top 3 highest-evidence cards per map (including Anti-strat cards). Exports the dossier and veto plan via high-contrast PDF/Print or Copy Markdown Brief; share the current view with the top-bar `Copy link` button. |
 | **Methodology (`/method`)** | Ray and throw diagrams, held-out error IQR chart, error-distribution bins, geometric plausibility across all 15 abilities, chronological backtest, PI vs win-rate quartiles, and 39-tournament coverage. |
 | **Callout Labeller (`/label`)** | Dev-only tool to rename auto-generated compass zones on all 12 maps to real VALORANT callouts. Supports JSON import (matching positional, compass, or current site keys), edit reset, and `geometry.py`-compatible positional export to `pipeline/tells/callouts/<map>.json`. |
 
@@ -79,7 +79,7 @@ pipeline/tells/geometry.py   → 50 cm occupancy grids, zones, callout overrides
 pipeline/tells/landings.py   → standardized ridge throw models (5-fold game-grouped CV) + trapwire GT check
 pipeline/tells/analyze.py    → backtest, PI vs WR, anti-strat, 2D replay clips → web/public/data/ (32 MB)
         ▼
-web/  Next.js 16 static export (incl. pure web/lib/prep.ts, web/lib/scouting.ts & web/lib/urlState.ts helpers) + Cloudflare Pages Functions HTTP Basic Auth (functions/_middleware.ts) & robots.txt (Disallow: /)
+web/  Next.js 16 static export (incl. pure web/lib/prep.ts, web/lib/scouting.ts, web/lib/urlState.ts & web/lib/veto.ts helpers) + Cloudflare Pages Functions HTTP Basic Auth (functions/_middleware.ts) & robots.txt (Disallow: /)
 ```
 
 Stack: Python 3.14, DuckDB, NumPy, PyArrow · Next.js 16, React 19, TypeScript, Canvas 2D, SVG.
@@ -91,7 +91,7 @@ Stack: Python 3.14, DuckDB, NumPy, PyArrow · Next.js 16, React 19, TypeScript, 
 ```bash
 make test                                                             # 21 synthetic Python unit tests (no GRID data used)
 make check-data-safety                                                # confirms zero licensed data files are tracked in git
-cd web && npm ci && npm test && npm run typecheck && npm run build    # 9 web test suites (callouts, data, demoReplay, format, heat, middleware, prep, scouting, urlState) + strict TS + static export in web/out
+cd web && npm ci && npm test && npm run typecheck && npm run build    # 10 web test suites (callouts, data, demoReplay, format, heat, middleware, prep, scouting, urlState, veto) + strict TS + static export in web/out
 ```
 
 **Full data rebuild** (requires local licensed GRID clone *next to* this repo, or `STL_DATA_DIR`):

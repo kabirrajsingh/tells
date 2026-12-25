@@ -14,6 +14,13 @@ import {
   sortMetric,
   vetoTag,
 } from "@/lib/prep";
+import {
+  buildVetoPool,
+  formatVetoMarkdown,
+  resolveVetoSteps,
+  suggestBo3Veto,
+  vetoSequenceForPoolSize,
+} from "@/lib/veto";
 import type { Card, TeamDoc, TeamRef } from "@/lib/types";
 
 interface Props {
@@ -24,6 +31,8 @@ interface Props {
   defaultCompareId?: string | null;
   compareId?: string | null;
   onCompareChange?: (next: string | null) => void;
+  autoVeto?: boolean;
+  onVetoAutoChange?: (active: boolean) => void;
   onSelectMap: (map: string, card?: Card) => void;
 }
 
@@ -50,6 +59,8 @@ export default function PrepDossier({
   defaultCompareId,
   compareId,
   onCompareChange,
+  autoVeto,
+  onVetoAutoChange,
   onSelectMap,
 }: Props) {
   const [sortKey, setSortKey] = useState<SortKey>("rounds");
@@ -58,6 +69,7 @@ export default function PrepDossier({
   const [compareTeam, setCompareTeam] = useState<TeamDoc | null>(null);
   const [compareLoading, setCompareLoading] = useState(false);
   const [compareError, setCompareError] = useState<string | null>(null);
+  const [vetoPicks, setVetoPicks] = useState<string[]>([]);
   const [printDate, setPrintDate] = useState<string>("");
   const [copyStatus, setCopyStatus] = useState<"idle" | "copied" | "error">("idle");
   const copyTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
@@ -145,6 +157,43 @@ export default function PrepDossier({
     return computeH2HSummary(maps, compareTeam);
   }, [compareTeam, maps]);
 
+  const vetoPool = useMemo(
+    () => (compareTeam ? buildVetoPool(maps, compareTeam) : []),
+    [compareTeam, maps],
+  );
+  const vetoSeq = useMemo(() => vetoSequenceForPoolSize(vetoPool.length), [vetoPool.length]);
+
+  useEffect(() => {
+    setVetoPicks([]);
+  }, [team.id, activeCompareId]);
+
+  useEffect(() => {
+    if (autoVeto && compareTeam && compareTeam.id === activeCompareId && vetoPool.length >= 3) {
+      setVetoPicks(suggestBo3Veto(vetoPool));
+    }
+  }, [autoVeto, compareTeam, activeCompareId, vetoPool]);
+
+  const resolvedVeto = useMemo(
+    () =>
+      compareTeam && vetoSeq.length > 0
+        ? resolveVetoSteps(vetoPool, vetoPicks, team.maps, compareTeam.maps)
+        : [],
+    [compareTeam, vetoSeq.length, vetoPool, vetoPicks, team.maps],
+  );
+  const usedMaps = useMemo(
+    () => new Set(resolvedVeto.flatMap((s) => (s.map ? [s.map] : []))),
+    [resolvedVeto],
+  );
+  const remainingPool = useMemo(
+    () => vetoPool.filter((e) => !usedMaps.has(e.map)),
+    [vetoPool, usedMaps],
+  );
+  const nextSlot = useMemo(
+    () => resolvedVeto.find((s) => s.map == null) ?? null,
+    [resolvedVeto],
+  );
+  const hasLowSampleVeto = vetoPool.some((e) => e.lowSample);
+
   const totalRounds = maps.reduce((s, [, d]) => s + d.evidence.all.rounds, 0);
   const totalWins = maps.reduce((s, [, d]) => s + (d.evidence.all.wins ?? 0), 0);
   const hasWins = maps.some(([, d]) => d.evidence.all.wins != null);
@@ -171,7 +220,11 @@ export default function PrepDossier({
   }
 
   async function copyMarkdownBrief() {
-    const markdown = buildPrepMarkdown(team, maps, ctx, compareTeam);
+    const vetoLines =
+      compareTeam && resolvedVeto.length > 0
+        ? formatVetoMarkdown(resolvedVeto, compareName, scoutName)
+        : undefined;
+    const markdown = buildPrepMarkdown(team, maps, ctx, compareTeam, vetoLines);
 
     if (copyTimerRef.current) clearTimeout(copyTimerRef.current);
     try {
@@ -338,6 +391,121 @@ export default function PrepDossier({
                 )}
               </div>
             </div>
+          )}
+
+          {compareTeam && vetoSeq.length > 0 && (
+            <section
+              className={vetoPicks.length === 0 ? "veto-board no-print" : "veto-board"}
+              aria-label={`BO3 Veto Simulator: ${compareName} vs ${scoutName}`}
+            >
+              <div className="veto-head">
+                <div>
+                  <div className="veto-title">BO3 Veto Simulator</div>
+                  <div className="veto-sub">
+                    {vetoPool.length}-map sequence · {compareName} vs {scoutName}
+                  </div>
+                </div>
+                <div className="veto-actions no-print">
+                  <button
+                    type="button"
+                    className="btn primary"
+                    onClick={() => {
+                      setVetoPicks(suggestBo3Veto(vetoPool));
+                      onVetoAutoChange?.(true);
+                    }}
+                  >
+                    Auto-suggest BO3
+                  </button>
+                  <button
+                    type="button"
+                    className="btn"
+                    disabled={vetoPicks.length === 0}
+                    onClick={() => {
+                      setVetoPicks((prev) => prev.slice(0, -1));
+                      onVetoAutoChange?.(false);
+                    }}
+                  >
+                    Undo
+                  </button>
+                  <button
+                    type="button"
+                    className="btn"
+                    disabled={vetoPicks.length === 0}
+                    onClick={() => {
+                      setVetoPicks([]);
+                      onVetoAutoChange?.(false);
+                    }}
+                  >
+                    Reset
+                  </button>
+                </div>
+              </div>
+              <div className="veto-steps">
+                {resolvedVeto.map((step) => {
+                  const slotLabel =
+                    step.action === "decider"
+                      ? "Decider"
+                      : `${step.actor === "compare" ? compareName : scoutName} ${step.label}`;
+                  const edgeCls =
+                    step.entry && !step.entry.lowSample
+                      ? step.entry.pp >= 5
+                        ? "wr-good"
+                        : step.entry.pp <= -5
+                          ? "wr-bad"
+                          : undefined
+                      : undefined;
+                  return (
+                    <div
+                      key={step.index}
+                      className={`veto-slot is-${step.action}${nextSlot?.index === step.index ? " is-next" : ""}`}
+                    >
+                      <div className="veto-slot-label">{slotLabel}</div>
+                      <div className="veto-slot-map">{step.map ? mapTitle(step.map) : "—"}</div>
+                      <div
+                        className={edgeCls ? `veto-slot-edge ${edgeCls}` : "veto-slot-edge"}
+                        title={
+                          step.entry
+                            ? `${compareName} ${step.entry.cmpRounds} rds vs ${scoutName} ${step.entry.teamRounds} rds${step.entry.lowSample ? " (low sample)" : ""}`
+                            : undefined
+                        }
+                      >
+                        {step.entry ? `${fmtPp(step.entry.pp)}${step.entry.lowSample ? " *" : ""}` : ""}
+                      </div>
+                      {step.sideRec && (
+                        <div className="veto-side-note" title={step.sideRec.rationale}>
+                          {step.sideRec.chooser === "compare"
+                            ? `Start ${step.sideRec.side}`
+                            : `Expect ${scoutName} ${step.sideRec.side}`}
+                          <span className="veto-side-sub">{step.sideRec.rationale}</span>
+                        </div>
+                      )}
+                    </div>
+                  );
+                })}
+              </div>
+              {nextSlot && nextSlot.action !== "decider" && remainingPool.length > 0 && (
+                <div className="veto-pool-row no-print">
+                  <span className="veto-pool-label">
+                    Next: {nextSlot.actor === "compare" ? compareName : scoutName} {nextSlot.label}
+                  </span>
+                  {remainingPool.map((e) => (
+                    <button
+                      type="button"
+                      key={e.map}
+                      className="chip"
+                      title={`${compareName} ${e.cmpRounds} rds vs ${scoutName} ${e.teamRounds} rds${e.lowSample ? " (low sample)" : ""}`}
+                      onClick={() => {
+                        setVetoPicks((prev) => [...prev, e.map]);
+                        onVetoAutoChange?.(false);
+                      }}
+                    >
+                      {mapTitle(e.map)} {fmtPp(e.pp)}{e.lowSample ? " *" : ""}
+                    </button>
+                  ))}
+                  {hasLowSampleVeto && <span className="muted veto-low-note">* &lt;15 rds on one team</span>}
+                </div>
+              )}
+            </section>
           )}
 
           <div className="prep-table-wrap">

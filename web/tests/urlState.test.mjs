@@ -16,6 +16,7 @@ describe("urlState helpers", () => {
       replay: false,
       rt: undefined,
       cmp: "79",
+      vetoAuto: false,
     });
   });
 
@@ -194,5 +195,68 @@ describe("urlState helpers", () => {
       defaultCompareId: null,
     });
     assert.equal(new URLSearchParams(selfCmpQs).has("cmp"), false);
+  });
+
+  it("parses and serializes veto=auto only on prep tab with clean round-trips", () => {
+    const parsedAuto = parseUrlState("?tab=prep&team=3429&cmp=79&veto=auto");
+    assert.equal(parsedAuto.vetoAuto, true);
+    assert.equal(parsedAuto.tab, "prep");
+    assert.equal(parsedAuto.cmp, "79");
+
+    assert.equal(parseUrlState("?tab=prep&veto=manual").vetoAuto, false);
+    assert.equal(parseUrlState("?tab=prep&veto=").vetoAuto, false);
+    assert.equal(parseUrlState("?tab=prep").vetoAuto, false);
+
+    const nonPrepQs = buildUrlSearch({
+      teamId: "3429",
+      mapName: "ascent",
+      tab: "utility",
+      side: "defender",
+      utilCat: "placeable",
+      showRays: false,
+      demo: false,
+      compareId: "79",
+      defaultCompareId: null,
+      vetoAuto: true,
+    });
+    assert.equal(new URLSearchParams(nonPrepQs).has("veto"), false);
+
+    const prepFalseQs = buildUrlSearch({
+      teamId: "3429",
+      mapName: null,
+      tab: "prep",
+      side: "defender",
+      utilCat: "placeable",
+      showRays: false,
+      demo: false,
+      compareId: "79",
+      defaultCompareId: null,
+      vetoAuto: false,
+    });
+    assert.equal(new URLSearchParams(prepFalseQs).has("veto"), false);
+
+    const prepAutoQs = buildUrlSearch({
+      teamId: "3429",
+      mapName: null,
+      tab: "prep",
+      side: "defender",
+      utilCat: "placeable",
+      showRays: false,
+      demo: true,
+      compareId: "79",
+      defaultCompareId: null,
+      vetoAuto: true,
+    });
+    const prepAutoParams = new URLSearchParams(prepAutoQs);
+    assert.equal(prepAutoParams.get("veto"), "auto");
+    assert.equal(prepAutoParams.get("cmp"), "79");
+    assert.equal(prepAutoParams.get("demo"), "1");
+
+    const rtAuto = parseUrlState(`?${prepAutoQs}`);
+    assert.equal(rtAuto.tab, "prep");
+    assert.equal(rtAuto.team, "3429");
+    assert.equal(rtAuto.cmp, "79");
+    assert.equal(rtAuto.demo, true);
+    assert.equal(rtAuto.vetoAuto, true);
   });
 });

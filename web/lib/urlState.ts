@@ -17,6 +17,7 @@ export interface ParsedUrlState {
   replay: boolean;
   rt: number | undefined;
   cmp: CmpChoice;
+  vetoAuto: boolean;
 }
 
 const VALID_TABS = new Set<Tab>(["utility", "operator", "tells", "predict", "prep"]);
@@ -64,7 +65,7 @@ export function parseUrlState(search: string): ParsedUrlState {
     else cmp = raw;
   }
 
-  return { team, map, tab, side, utilCat, showRays, demo, replay, rt, cmp };
+  return { team, map, tab, side, utilCat, showRays, demo, replay, rt, cmp, vetoAuto: params.get("veto") === "auto" };
 }
 
 export function buildUrlSearch(input: {
@@ -77,6 +78,7 @@ export function buildUrlSearch(input: {
   demo: boolean;
   compareId?: string | null;
   defaultCompareId?: string | null;
+  vetoAuto?: boolean;
 }): string {
   const params = new URLSearchParams();
   params.set("team", input.teamId);
@@ -91,6 +93,7 @@ export function buildUrlSearch(input: {
     } else if (input.compareId === null && input.defaultCompareId != null) {
       params.set("cmp", "off");
     }
+    if (input.vetoAuto) params.set("veto", "auto");
   }
   if (input.demo) params.set("demo", "1");
   return params.toString();

@@ -497,4 +497,46 @@ describe("prep helpers", () => {
     assert.ok(md.includes("- **BO3 Veto lean (±8 pp, ≥15 rds):** Need ≥15 rds on both teams"));
     assert.equal(md.includes("Balanced pool"), false);
   });
+
+  it("inserts vetoMarkdownLines before Map Pool when provided and omits when empty or omitted", () => {
+    const vetoLines = [
+      "## BO3 Veto Plan (Cloud9 GC vs Opponent A)",
+      "",
+      "1. **Cloud9 GC Ban 1:** Haven (−16 pp)",
+      "",
+      "**Series maps:** Map 1 Ascent",
+    ];
+    const withVeto = buildPrepMarkdown(
+      opponentTeam,
+      Object.entries(opponentTeam.maps),
+      { demo: true, aliases },
+      c9gcTeam,
+      vetoLines,
+    );
+    const vetoIdx = withVeto.indexOf("## BO3 Veto Plan (Cloud9 GC vs Opponent A)");
+    const mapPoolIdx = withVeto.indexOf("## Map Pool");
+    assert.ok(vetoIdx > -1);
+    assert.ok(mapPoolIdx > vetoIdx);
+    assert.ok(
+      withVeto.includes(
+        "## BO3 Veto Plan (Cloud9 GC vs Opponent A)\n\n1. **Cloud9 GC Ban 1:** Haven (−16 pp)\n\n**Series maps:** Map 1 Ascent\n\n## Map Pool",
+      ),
+    );
+
+    const withEmpty = buildPrepMarkdown(
+      opponentTeam,
+      Object.entries(opponentTeam.maps),
+      { demo: true, aliases },
+      c9gcTeam,
+      [],
+    );
+    const withOmitted = buildPrepMarkdown(
+      opponentTeam,
+      Object.entries(opponentTeam.maps),
+      { demo: true, aliases },
+      c9gcTeam,
+    );
+    assert.equal(withEmpty, withOmitted);
+    assert.equal(withEmpty.includes("## BO3 Veto Plan"), false);
+  });
 });

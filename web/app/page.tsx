@@ -51,6 +51,7 @@ export default function Home() {
   const [opShowHeat, setOpShowHeat] = useState(false);
   const [demo, setDemo] = useState(false);
   const [compareChoice, setCompareChoice] = useState<CmpChoice>(undefined);
+  const [vetoAuto, setVetoAuto] = useState(false);
   const [linkStatus, setLinkStatus] = useState<"idle" | "copied" | "error">("idle");
   const [focus, setFocus] = useState<{ zones: number[]; site: number | null } | null>(null);
   const [tellSiteFilter, setTellSiteFilter] = useState<number | null>(null);
@@ -102,6 +103,7 @@ export default function Home() {
               ? parsed.cmp
               : undefined,
         );
+        setVetoAuto(parsed.vetoAuto);
         setReady(true);
       })
       .catch(() => setError("No data yet. Run the pipeline (see README) to generate web/public/data."));
@@ -154,9 +156,10 @@ export default function Home() {
       demo,
       compareId: activeCompareId,
       defaultCompareId: prepCompare.defaultId,
+      vetoAuto,
     });
     window.history.replaceState(null, "", qs ? `${window.location.pathname}?${qs}` : window.location.pathname);
-  }, [ready, index, teamId, mapName, tab, side, utilCat, showRays, demo, activeCompareId, prepCompare.defaultId]);
+  }, [ready, index, teamId, mapName, tab, side, utilCat, showRays, demo, activeCompareId, prepCompare.defaultId, vetoAuto]);
 
   useEffect(() => {
     if (!teamId) return;
@@ -270,6 +273,7 @@ export default function Home() {
   function selectTeam(nextId: string) {
     setTeamId(nextId);
     setCompareChoice(undefined);
+    setVetoAuto(false);
   }
 
   async function copyCurrentLink() {
@@ -912,7 +916,9 @@ export default function Home() {
             allTeams={index.teams}
             defaultCompareId={prepCompare.defaultId}
             compareId={activeCompareId}
-            onCompareChange={setCompareChoice}
+            onCompareChange={(next) => { setCompareChoice(next); setVetoAuto(false); }}
+            autoVeto={vetoAuto}
+            onVetoAutoChange={setVetoAuto}
             onSelectMap={onPrepSelect}
           />
         ) : !tm || !activeMap ? (
