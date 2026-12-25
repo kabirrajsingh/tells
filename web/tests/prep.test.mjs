@@ -359,4 +359,119 @@ describe("prep helpers", () => {
     assert.equal(md.includes("Head-to-Head Summary"), false);
     assert.ok(md.includes("| Map | Sample | ATK WR | DEF WR | ATK PI | DEF PI |"));
   });
+
+  it("populates computeH2HSummary picks and bans sorted by edge strength with tie-breaking and boundary/sample exclusions", () => {
+    const scout = {
+      ...opponentTeam,
+      maps: {
+        lotus: makeMap({ rounds: 20, wins: 10 }),   // 50% (combined 40) -> +10 pp
+        bind: makeMap({ rounds: 20, wins: 10 }),    // 50% (combined 40) -> +10 pp (beats lotus alphabetically)
+        ascent: makeMap({ rounds: 30, wins: 15 }),  // 50% (combined 50) -> +10 pp (beats bind on rounds)
+        haven: makeMap({ rounds: 20, wins: 8 }),    // 40% -> +20 pp (strongest pick)
+        split: makeMap({ rounds: 100, wins: 50 }),  // 50% -> +8 pp (exact pick boundary)
+        pearl: makeMap({ rounds: 100, wins: 50 }),  // 50% -> +7 pp (excluded)
+        fracture: makeMap({ rounds: 14, wins: 2 }), // 14% -> +76 pp (excluded: scout < 15 rds)
+        sunset: makeMap({ rounds: 20, wins: 10 }),  // 50% -> −7 pp (excluded)
+        breeze: makeMap({ rounds: 100, wins: 50 }), // 50% -> −8 pp (exact ban boundary)
+        icebox: makeMap({ rounds: 20, wins: 12 }),  // 60% (combined 40) -> −10 pp (after abyss alphabetically)
+        abyss: makeMap({ rounds: 20, wins: 12 }),   // 60% (combined 40) -> −10 pp (beats icebox alphabetically)
+        corrode: makeMap({ rounds: 30, wins: 18 }), // 60% (combined 50) -> −10 pp (beats abyss on rounds)
+        kash: makeMap({ rounds: 20, wins: 16 }),    // 80% -> −20 pp (strongest ban)
+        lowcmp: makeMap({ rounds: 20, wins: 18 }),  // 90% -> −80 pp (excluded: compare < 15 rds)
+      },
+    };
+    const cmp = {
+      ...c9gcTeam,
+      maps: {
+        lotus: makeMap({ rounds: 20, wins: 12 }),   // 60% => +10 pp, combined 40
+        bind: makeMap({ rounds: 20, wins: 12 }),    // 60% => +10 pp, combined 40
+        ascent: makeMap({ rounds: 20, wins: 12 }),  // 60% => +10 pp, combined 50
+        haven: makeMap({ rounds: 20, wins: 12 }),   // 60% => +20 pp
+        split: makeMap({ rounds: 100, wins: 58 }),  // 58% => +8 pp
+        pearl: makeMap({ rounds: 100, wins: 57 }),  // 57% => +7 pp
+        fracture: makeMap({ rounds: 20, wins: 18 }),// 90% => low sample on scout
+        sunset: makeMap({ rounds: 100, wins: 43 }), // 43% => −7 pp
+        breeze: makeMap({ rounds: 100, wins: 42 }), // 42% => −8 pp
+        icebox: makeMap({ rounds: 20, wins: 10 }),  // 50% => −10 pp, combined 40
+        abyss: makeMap({ rounds: 20, wins: 10 }),   // 50% => −10 pp, combined 40
+        corrode: makeMap({ rounds: 20, wins: 10 }), // 50% => −10 pp, combined 50
+        kash: makeMap({ rounds: 20, wins: 12 }),    // 60% => −20 pp
+        lowcmp: makeMap({ rounds: 14, wins: 1 }),   // 7% => low sample on compare
+      },
+    };
+
+    const forward = computeH2HSummary(Object.entries(scout.maps), cmp);
+    const reversed = computeH2HSummary(Object.entries(scout.maps).reverse(), cmp);
+
+    const expectedPicks = ["haven", "ascent", "bind", "lotus", "split"];
+    const expectedBans = ["kash", "corrode", "abyss", "icebox", "breeze"];
+    assert.deepEqual(forward.picks.map((e) => e.map), expectedPicks);
+    assert.deepEqual(reversed.picks.map((e) => e.map), expectedPicks);
+    assert.deepEqual(forward.bans.map((e) => e.map), expectedBans);
+    assert.deepEqual(reversed.bans.map((e) => e.map), expectedBans);
+  });
+
+  it("renders BO3 Veto lean bullet in Markdown brief for picks/bans, single-sided leans, and balanced pools", () => {
+    const bothMd = buildPrepMarkdown(opponentTeam, Object.entries(opponentTeam.maps), { demo: true, aliases }, c9gcTeam);
+    assert.ok(
+      bothMd.includes("- **BO3 Veto lean (±8 pp, ≥15 rds):** Pick Ascent (+14 pp) · Ban Haven (−16 pp)"),
+    );
+
+    const multiScout = {
+      ...opponentTeam,
+      maps: {
+        ascent: makeMap({ rounds: 20, wins: 10 }), // 50%
+        bind: makeMap({ rounds: 20, wins: 10 }),   // 50%
+      },
+    };
+    const pickOnlyCmp = {
+      ...c9gcTeam,
+      maps: {
+        ascent: makeMap({ rounds: 20, wins: 13 }), // 65% => +15 pp
+        bind: makeMap({ rounds: 20, wins: 12 }),   // 60% => +10 pp
+      },
+    };
+    const pickOnlyMd = buildPrepMarkdown(multiScout, Object.entries(multiScout.maps), { demo: true, aliases }, pickOnlyCmp);
+    assert.ok(
+      pickOnlyMd.includes("- **BO3 Veto lean (±8 pp, ≥15 rds):** Pick Ascent (+15 pp), Bind (+10 pp)"),
+    );
+    assert.equal(pickOnlyMd.includes(" · Ban "), false);
+
+    const banOnlyCmp = {
+      ...c9gcTeam,
+      maps: {
+        ascent: makeMap({ rounds: 20, wins: 8 }),  // 40% => −10 pp
+        bind: makeMap({ rounds: 20, wins: 7 }),    // 35% => −15 pp
+      },
+    };
+    const banOnlyMd = buildPrepMarkdown(multiScout, Object.entries(multiScout.maps), { demo: true, aliases }, banOnlyCmp);
+    assert.ok(
+      banOnlyMd.includes("- **BO3 Veto lean (±8 pp, ≥15 rds):** Ban Bind (−15 pp), Ascent (−10 pp)"),
+    );
+
+    const balancedCmp = {
+      ...c9gcTeam,
+      maps: {
+        ascent: makeMap({ rounds: 100, wins: 57 }), // +7 pp
+        bind: makeMap({ rounds: 100, wins: 43 }),   // −7 pp
+      },
+    };
+    const balancedScout = {
+      ...opponentTeam,
+      maps: {
+        ascent: makeMap({ rounds: 100, wins: 50 }),
+        bind: makeMap({ rounds: 100, wins: 50 }),
+        fracture: makeMap({ rounds: 12, wins: 0 }), // low sample ignored
+      },
+    };
+    const balancedMd = buildPrepMarkdown(
+      balancedScout,
+      Object.entries(balancedScout.maps),
+      { demo: true, aliases },
+      { ...balancedCmp, maps: { ...balancedCmp.maps, fracture: makeMap({ rounds: 20, wins: 20 }) } },
+    );
+    assert.ok(
+      balancedMd.includes("- **BO3 Veto lean (±8 pp, ≥15 rds):** Balanced pool (no ±8 pp edges)"),
+    );
+  });
 });

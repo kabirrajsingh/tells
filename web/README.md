@@ -5,7 +5,7 @@ Next.js 16 static export. It reads the JSON aggregates in `public/data/` (writte
 ```bash
 npm install
 npm run dev        # http://localhost:3000  (?demo=1 hides non-Cloud9 names & plays synthetic 2D demo replay)
-npm test           # 7 Node test suites: demoReplay, format, heat, middleware, prep, scouting, callouts
+npm test           # 8 Node test suites: callouts, data, demoReplay, format, heat, middleware, prep, scouting
 npm run typecheck  # strict TypeScript check
 npm run build      # static site in out/
 ```
@@ -14,14 +14,15 @@ npm run build      # static site in out/
 - `app/method/page.tsx`: "How it works" (ray diagram, held-out error IQR & stacked bin charts, all-15 plausibility table, backtest, PI vs WR, tournament coverage)
 - `app/icon.svg`: app favicon / mark
 - `app/label/page.tsx`: dev-only Callout Labeller with JSON import, edit reset, and export to `pipeline/tells/callouts/<map>.json`
-- `components/MapCanvas.tsx`: canvas renderer for data-drawn maps, zoom/pan (non-passive wheel zoom, drag-pan, keyboard `+`/`−`/`0` zoom and arrow-key pan), heatmaps, wires, aim rays, tooltips (incl. Tell `+pp` lift)
+- `components/MapCanvas.tsx`: canvas renderer for data-drawn maps, zoom/pan (non-passive wheel zoom, drag-pan, keyboard `+`/`−`/`0` zoom and arrow-key pan), heatmaps with a bottom-right density legend, wires, aim rays, tooltips (incl. Tell `+pp` lift)
 - `components/Panels.tsx`: Utility, Operator, Tells, and Predictability panels and insight cards. Utility includes the round-time distribution profile (`Buy` / `0–20 s` / `20–40 s` / `40 s+`), per-zone win-rate overlay, and `By ability` win rates (`WR (w/r)`). Operator has a clickable `0–20 s → 20–40 s` presence and rotation summary plus `0–20 s` / `20–40 s`, Aggressive/Passive, Kill, and Sighting heatmap filters. Tells syncs map arrows and list with a target-site filter (`All / A / B / C`) and shows `+pp vs usual` lift markers. Predictability includes the `MapPIChart` SVG (PI vs WR across maps) and an `Across maps` `WR` column.
-- `components/PrepDossier.tsx`: sortable opponent map-pool table, Head-to-Head comparison vs. Cloud9 GC / Cloud9 (BO3 `PICK`/`BAN` veto badges and WR edge), Core Agents, top 3 cards per map, high-contrast PDF/print & Markdown export (uses extracted pure `lib/prep.ts` helpers)
-- `components/RoundReplay.tsx`: accessible 2D Tell Round Replay modal with focus trap and arrow-key timeline scrubbing (live replays behind judge login; synthetic in `?demo=1`)
+- `components/PrepDossier.tsx`: sortable opponent map-pool table, Head-to-Head comparison dropdown (any team, defaulting to Cloud9 GC / Cloud9), BO3 Veto lean summary (`PICK`/`BAN` veto badges and WR edge), Core Agents, top 3 cards per map, high-contrast PDF/print & Markdown export (uses extracted pure `lib/prep.ts` helpers)
+- `components/RoundReplay.tsx`: accessible 2D Tell Round Replay modal with focus trap, arrow-key timeline scrubbing, and `placeReplayLabels` collision avoidance (live replays behind judge login; synthetic in `?demo=1`)
+- `lib/data.ts`: cached JSON + base64 binary map loader (`clearDataCache()` exported for test isolation)
 - `lib/demoReplay.ts`: deterministic, zero-GRID-data synthetic tactical execute generator for `?demo=1`
 - `lib/prep.ts`: extracted pure helpers for the Match Prep Dossier
 - `lib/scouting.ts`: extracted pure scouting panel helpers
-- `tests/`: `demoReplay.test.mjs`, `format.test.mjs`, `heat.test.mjs`, `middleware.test.mjs`, `prep.test.mjs`, `scouting.test.mjs`, `callouts.test.mjs` (Node built-in test runner)
+- `tests/`: `callouts.test.mjs`, `data.test.mjs`, `demoReplay.test.mjs`, `format.test.mjs`, `heat.test.mjs`, `middleware.test.mjs`, `prep.test.mjs`, `scouting.test.mjs` (Node built-in test runner)
 - `public/robots.txt`: defense-in-depth crawler block (`Disallow: /`)
 - `functions/_middleware.ts`: Cloudflare Pages fail-closed HTTP Basic Auth (`JUDGE_USER` / `JUDGE_PASS`) with security headers (`X-Robots-Tag: noindex, nofollow`, `X-Frame-Options: DENY`, `X-Content-Type-Options: nosniff`, `Referrer-Policy: no-referrer`, `Cache-Control: private, no-store`)
 

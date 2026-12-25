@@ -20,6 +20,7 @@ interface Props {
   team: TeamDoc;
   ctx: NameCtx;
   compareOptions?: TeamRef[];
+  allTeams?: TeamRef[];
   defaultCompareId?: string | null;
   onSelectMap: (map: string, card?: Card) => void;
 }
@@ -39,7 +40,7 @@ function edgeClass(edge: EdgeResult | null): string | undefined {
   return undefined;
 }
 
-export default function PrepDossier({ team, ctx, compareOptions, defaultCompareId, onSelectMap }: Props) {
+export default function PrepDossier({ team, ctx, compareOptions, allTeams, defaultCompareId, onSelectMap }: Props) {
   const [sortKey, setSortKey] = useState<SortKey>("rounds");
   const [sortDir, setSortDir] = useState<"desc" | "asc">("desc");
   const [compareId, setCompareId] = useState<string | null>(defaultCompareId ?? null);
@@ -96,6 +97,16 @@ export default function PrepDossier({ team, ctx, compareOptions, defaultCompareI
     () => (compareOptions ?? []).filter((opt) => opt.id !== team.id),
     [compareOptions, team.id],
   );
+
+  const selectableAllTeams = useMemo(() => {
+    const byRounds = (t: TeamRef) => Object.values(t.maps).reduce((s, n) => s + n, 0);
+    return (allTeams ?? [])
+      .filter((t) => t.id !== team.id)
+      .map((t) => ({ team: t, rds: byRounds(t) }))
+      .sort((a, b) => b.rds - a.rds || a.team.id.localeCompare(b.team.id));
+  }, [allTeams, team.id]);
+
+  const showAllTeamsSelect = (allTeams?.length ?? 0) > 1 && selectableAllTeams.length > 0;
 
   const effectiveSortKey: SortKey = sortKey === "edge" && !compareTeam ? "rounds" : sortKey;
 
@@ -168,7 +179,7 @@ export default function PrepDossier({ team, ctx, compareOptions, defaultCompareI
           <div className="print-only muted">
             Prepared by TELLS{printDate ? ` · ${printDate}` : ""} · Demo names {ctx.demo ? "ON" : "OFF"}
           </div>
-          {activeCompareOptions.length > 0 && (
+          {(activeCompareOptions.length > 0 || selectableAllTeams.length > 0) && (
             <div className="prep-compare-row no-print" role="group" aria-label="Compare matchup against team">
               <span className="muted">Compare vs:</span>
               <button
@@ -190,6 +201,21 @@ export default function PrepDossier({ team, ctx, compareOptions, defaultCompareI
                   {teamName(opt, ctx)}
                 </button>
               ))}
+              {showAllTeamsSelect && (
+                <select
+                  className="prep-compare-select"
+                  aria-label="Compare against any team"
+                  value={compareId ?? ""}
+                  onChange={(e) => setCompareId(e.target.value || null)}
+                >
+                  <option value="">Any team…</option>
+                  {selectableAllTeams.map(({ team: t, rds }) => (
+                    <option key={t.id} value={t.id}>
+                      {teamName(t, ctx)} ({rds} rds)
+                    </option>
+                  ))}
+                </select>
+              )}
               {compareLoading && <span className="muted" style={{ fontSize: 12 }} role="status">Loading comparison…</span>}
               {!compareLoading && compareError && <span className="muted" style={{ fontSize: 12 }}>{compareError}</span>}
             </div>
@@ -253,6 +279,31 @@ export default function PrepDossier({ team, ctx, compareOptions, defaultCompareI
                   <>
                     <span className="prep-h2h-value muted">{h2h.qualifiedCount === 0 ? "Need ≥15 rds" : "None"}</span>
                     <span className="prep-h2h-sub">Min 15 rds on both teams</span>
+                  </>
+                )}
+              </div>
+              <div className="prep-h2h-item">
+                <span className="prep-h2h-label">BO3 Veto lean</span>
+                {h2h.picks.length > 0 || h2h.bans.length > 0 ? (
+                  <>
+                    <div className="prep-h2h-veto">
+                      {h2h.picks.length > 0 && (
+                        <div className="wr-good">
+                          Pick: {h2h.picks.map((e) => `${mapTitle(e.map)} ${fmtPp(e.pp)}`).join(", ")}
+                        </div>
+                      )}
+                      {h2h.bans.length > 0 && (
+                        <div className="wr-bad">
+                          Ban: {h2h.bans.map((e) => `${mapTitle(e.map)} ${fmtPp(e.pp)}`).join(", ")}
+                        </div>
+                      )}
+                    </div>
+                    <span className="prep-h2h-sub">±8 pp · ≥15 rds each</span>
+                  </>
+                ) : (
+                  <>
+                    <span className="prep-h2h-value muted">Balanced pool</span>
+                    <span className="prep-h2h-sub">No ≥8 pp map edges</span>
                   </>
                 )}
               </div>

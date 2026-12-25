@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import { buildSyntheticDemoReplay } from "../lib/demoReplay.ts";
+import { buildSyntheticDemoReplay, placeReplayLabels } from "../lib/demoReplay.ts";
 
 const ALLOWED_CLIP_KEYS = new Set(["round", "won", "events"]);
 const ALLOWED_EVENT_KEYS = new Set(["t", "side", "agent", "x", "y", "kind", "label"]);
@@ -219,8 +219,101 @@ function runSuite() {
   assert.equal(fbCues[0].agent, "omen");
   assert.equal(fbPlants.length, 1);
 
+  // 8. Label placement collision avoidance & clamping
+  const cw = 640;
+  const ch = 400;
+
+  // 8a. Label anchored directly on a player token obstacle shifts off the overlap inside [12, ch - 12]
+  const obs = [{ x: 200, y: 200, r: 7 }];
+  const castLabelInput = [
+    {
+      text: "Jett tailwind",
+      x: 200,
+      y: 200,
+      color: "#dbe5f0",
+      align: "left",
+      font: "500 9.5px ui-sans-serif, system-ui, sans-serif",
+      priority: 1,
+    },
+  ];
+  const placedOnObs = placeReplayLabels(castLabelInput, obs, cw, ch);
+  assert.equal(placedOnObs.length, 1);
+  assert.equal(placedOnObs[0].x, 200, "placed label must preserve x coordinate");
+  assert.notEqual(placedOnObs[0].y, 200, "label on obstacle must shift vertically");
+  assert.ok(placedOnObs[0].y >= 12 && placedOnObs[0].y <= ch - 12, `shifted y=${placedOnObs[0].y} out of bounds`);
+  const obsPad = obs[0].r + 3;
+  const shiftedOverlapsBox =
+    placedOnObs[0].x < obs[0].x + obsPad &&
+    placedOnObs[0].x + placedOnObs[0].w > obs[0].x - obsPad &&
+    placedOnObs[0].y - placedOnObs[0].h / 2 < obs[0].y + obsPad &&
+    placedOnObs[0].y + placedOnObs[0].h / 2 > obs[0].y - obsPad;
+  assert.equal(shiftedOverlapsBox, false, `shifted label y=${placedOnObs[0].y} still overlaps obstacle`);
+
+  // 8b. Two labels at the same coordinates resolve without vertical overlap; higher priority keeps y
+  const pairInput = [
+    {
+      text: "Jett tailwind",
+      x: 300,
+      y: 180,
+      color: "#dbe5f0",
+      align: "left",
+      font: "500 9.5px ui-sans-serif, system-ui, sans-serif",
+      priority: 1,
+    },
+    {
+      text: "TELL CUE: Omen dark cover",
+      x: 300,
+      y: 180,
+      color: "#ffe59e",
+      align: "left",
+      font: "600 10px ui-sans-serif, system-ui, sans-serif",
+      priority: 3,
+    },
+  ];
+  const placedPair = placeReplayLabels(pairInput, [], cw, ch);
+  assert.equal(placedPair.length, 2);
+  const cuePlaced = placedPair.find((l) => l.priority === 3);
+  const castPlaced = placedPair.find((l) => l.priority === 1);
+  assert.equal(cuePlaced.y, 180, "higher-priority label must keep original y");
+  assert.ok(
+    Math.abs(cuePlaced.y - castPlaced.y) >= 13,
+    `expected non-overlapping vertical gap >= 13px, got ${Math.abs(cuePlaced.y - castPlaced.y)}`,
+  );
+
+  // 8c. Edge-anchored labels near top (y=4) and bottom (y=ch-4) clamp strictly inside [12, ch - 12]
+  const edgePlaced = placeReplayLabels(
+    [
+      {
+        text: "Top cue",
+        x: 120,
+        y: 4,
+        color: "#ffe59e",
+        align: "left",
+        font: "600 10px ui-sans-serif, system-ui, sans-serif",
+        priority: 3,
+      },
+      {
+        text: "Bottom cue",
+        x: 420,
+        y: ch - 4,
+        color: "#4fe068",
+        align: "right",
+        font: "700 10px ui-sans-serif, system-ui, sans-serif",
+        priority: 2,
+      },
+    ],
+    [],
+    cw,
+    ch,
+  );
+  for (const lbl of edgePlaced) {
+    assert.ok(lbl.y >= 12 && lbl.y <= ch - 12, `edge label '${lbl.text}' y=${lbl.y} not clamped to [12, ${ch - 12}]`);
+  }
+  assert.equal(edgePlaced[0].y, 12);
+  assert.equal(edgePlaced[1].y, ch - 12);
+
   console.log(
-    `OK: demoReplay.test.mjs passed (${clip.events.length} walkable events, 1 cue, 1 plant, deterministic, zero GRID keys)`,
+    `OK: demoReplay.test.mjs passed (${clip.events.length} walkable events, 1 cue, 1 plant, deterministic, zero GRID keys, label placement verified)`,
   );
 }
 

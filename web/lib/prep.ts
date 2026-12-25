@@ -40,6 +40,8 @@ export interface H2HSummary {
   qualifiedCount: number;
   bestEdge: H2HEdge | null;
   worstEdge: H2HEdge | null;
+  picks: H2HEdge[];
+  bans: H2HEdge[];
 }
 
 // Inline pure equivalents of format.ts so this module has zero runtime relative imports
@@ -141,11 +143,15 @@ export function computeH2HSummary(maps: [string, TeamMap][], compareTeam: TeamDo
     [...qualifying].filter((x) => x.pp > 0).sort((a, b) => b.pp - a.pp || tieBreakEdge(a, b))[0] ?? null;
   const worstEdge =
     [...qualifying].filter((x) => x.pp < 0).sort((a, b) => a.pp - b.pp || tieBreakEdge(a, b))[0] ?? null;
+  const picks = [...qualifying].filter((x) => x.pp >= 8).sort((a, b) => b.pp - a.pp || tieBreakEdge(a, b));
+  const bans = [...qualifying].filter((x) => x.pp <= -8).sort((a, b) => a.pp - b.pp || tieBreakEdge(a, b));
   return {
     sharedCount: sharedMaps.length,
     qualifiedCount: qualifying.length,
     bestEdge,
     worstEdge,
+    picks,
+    bans,
   };
 }
 
@@ -169,6 +175,14 @@ export function buildPrepMarkdown(
     "",
   ];
   if (compareTeam && h2h) {
+    const vetoParts: string[] = [];
+    if (h2h.picks.length > 0) {
+      vetoParts.push(`Pick ${h2h.picks.map((e) => `${mapTitle(e.map)} (${fmtPp(e.pp)})`).join(", ")}`);
+    }
+    if (h2h.bans.length > 0) {
+      vetoParts.push(`Ban ${h2h.bans.map((e) => `${mapTitle(e.map)} (${fmtPp(e.pp)})`).join(", ")}`);
+    }
+    const vetoText = vetoParts.length > 0 ? vetoParts.join(" · ") : "Balanced pool (no ±8 pp edges)";
     lines.push(
       `## Head-to-Head Summary (${compareName} vs ${scoutName})`,
       "",
@@ -187,6 +201,7 @@ export function buildPrepMarkdown(
             ? "Need ≥15 rds on both teams"
             : "None"
       }`,
+      `- **BO3 Veto lean (±8 pp, ≥15 rds):** ${vetoText}`,
       "",
     );
   }

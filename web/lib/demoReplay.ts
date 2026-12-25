@@ -7,6 +7,93 @@ export interface DemoTellSpec {
   site: number;
 }
 
+export interface ReplayLabelInput {
+  text: string;
+  x: number;
+  y: number;
+  color: string;
+  align: "left" | "right";
+  font: string;
+  priority: number;
+}
+
+export interface ReplayObstacle {
+  x: number;
+  y: number;
+  r: number;
+}
+
+export interface PlacedReplayLabel extends ReplayLabelInput {
+  w: number;
+  h: number;
+}
+
+const LABEL_Y_OFFSETS = [0, -14, 14, -26, 26, -38, 38] as const;
+
+export function placeReplayLabels(
+  labels: ReplayLabelInput[],
+  obstacles: ReplayObstacle[],
+  _cw: number,
+  ch: number,
+): PlacedReplayLabel[] {
+  const ordered = labels
+    .map((label, idx) => ({ label, idx }))
+    .sort((a, b) => b.label.priority - a.label.priority || a.idx - b.idx);
+
+  const placed: PlacedReplayLabel[] = [];
+  const minY = 12;
+  const maxY = ch - 12;
+  const h = 12;
+  const halfH = h / 2;
+
+  for (const { label } of ordered) {
+    const w = label.text.length * 5.6;
+    const left = label.align === "left" ? label.x : label.x - w;
+    const right = label.align === "left" ? label.x + w : label.x;
+
+    let bestCy = Math.min(Math.max(label.y, minY), maxY);
+    let bestOverlaps = Infinity;
+
+    for (const dy of LABEL_Y_OFFSETS) {
+      const cy = Math.min(Math.max(label.y + dy, minY), maxY);
+      let overlaps = 0;
+
+      for (const obs of obstacles) {
+        const pad = obs.r + 3;
+        const boxOverlap =
+          left < obs.x + pad &&
+          right > obs.x - pad &&
+          cy - halfH < obs.y + pad &&
+          cy + halfH > obs.y - pad;
+        const nearAnchor =
+          (label.align === "left"
+            ? obs.x >= left - (obs.r + 16) && obs.x <= right + pad
+            : obs.x >= left - pad && obs.x <= right + (obs.r + 16)) &&
+          Math.abs(cy - obs.y) < obs.r + 8;
+        if (boxOverlap || nearAnchor) overlaps++;
+      }
+
+      for (const p of placed) {
+        const pLeft = p.align === "left" ? p.x : p.x - p.w;
+        const pRight = p.align === "left" ? p.x + p.w : p.x;
+        if (Math.abs(cy - p.y) < 13 && left < pRight && right > pLeft) {
+          overlaps++;
+        }
+      }
+
+      if (overlaps < bestOverlaps) {
+        bestOverlaps = overlaps;
+        bestCy = cy;
+        if (overlaps === 0) break;
+      }
+    }
+
+    placed.push({ ...label, y: bestCy, w, h });
+  }
+
+  return placed;
+}
+
 type Pt = [number, number];
 
 function lerpPt(a: Pt, b: Pt, f: number): Pt {

@@ -524,6 +524,18 @@ export default function MapCanvas({
             </button>
           )}
         </div>
+        {heatLayer && heat && (
+          <div className="map-heat-legend no-print" aria-hidden="true">
+            <span>Low</span>
+            <span
+              className="heat-ramp"
+              style={{
+                background: `linear-gradient(90deg, rgba(${heat.color[0]},${heat.color[1]},${heat.color[2]},0.14), rgba(${heat.color[0]},${heat.color[1]},${heat.color[2]},0.92))`,
+              }}
+            />
+            <span>High density</span>
+          </div>
+        )}
         {hover && (
           <div
             className="tooltip"

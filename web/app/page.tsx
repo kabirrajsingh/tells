@@ -856,6 +856,7 @@ export default function Home() {
             team={team}
             ctx={ctx}
             compareOptions={prepCompare.options}
+            allTeams={index.teams}
             defaultCompareId={prepCompare.defaultId}
             onSelectMap={onPrepSelect}
           />

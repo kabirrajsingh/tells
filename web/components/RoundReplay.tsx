@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useMemo, useRef, useState } from "react";
+import { placeReplayLabels, type ReplayLabelInput, type ReplayObstacle } from "@/lib/demoReplay";
 import { agentTitle } from "@/lib/format";
 import type { DecodedMap, ReplayClip } from "@/lib/types";
 
@@ -68,19 +69,21 @@ function drawHaloText(
   ctx.restore();
 }
 
+function prefersReducedMotion(): boolean {
+  return (
+    typeof window !== "undefined" &&
+    typeof window.matchMedia === "function" &&
+    window.matchMedia("(prefers-reduced-motion: reduce)").matches
+  );
+}
+
 export default function RoundReplay({ map, clips, title, demoNote, initialT, onClose }: Props) {
   const [clipIdx, setClipIdx] = useState(0);
   const [t, setT] = useState(() => {
     const firstEnd = clipEndT(clips[0]);
     return initialT != null && Number.isFinite(initialT) ? Math.min(firstEnd, Math.max(MIN_T, initialT)) : MIN_T;
   });
-  const [playing, setPlaying] = useState(() => {
-    if (initialT != null) return false;
-    if (typeof window !== "undefined" && typeof window.matchMedia === "function") {
-      return !window.matchMedia("(prefers-reduced-motion: reduce)").matches;
-    }
-    return true;
-  });
+  const [playing, setPlaying] = useState(() => (initialT != null ? false : !prefersReducedMotion()));
   const [speed, setSpeed] = useState<number>(1);
   const canvasRef = useRef<HTMLCanvasElement>(null);
   const modalRef = useRef<HTMLDivElement>(null);
@@ -185,7 +188,7 @@ export default function RoundReplay({ map, clips, title, demoNote, initialT, onC
       return;
     }
     setT(MIN_T);
-    setPlaying(true);
+    setPlaying(!prefersReducedMotion());
   }, [clipIdx]);
 
   useEffect(() => {
@@ -335,6 +338,8 @@ export default function RoundReplay({ map, clips, title, demoNote, initialT, onC
       ctx.restore();
     }
 
+    const rawLabels: ReplayLabelInput[] = [];
+
     for (const e of active) {
       const x = toX(e.x);
       const y = toY(e.y);
@@ -354,9 +359,16 @@ export default function RoundReplay({ map, clips, title, demoNote, initialT, onC
         ctx.arc(x, y, 6, 0, Math.PI * 2);
         ctx.fillStyle = "#f0b332";
         ctx.fill();
-        ctx.font = "600 10px ui-sans-serif, system-ui, sans-serif";
         const flip = x > cw * 0.62;
-        drawHaloText(ctx, `TELL CUE: ${formatCueText(e.agent, e.label)}`, flip ? x - 9 : x + 9, y - 6, "#ffe59e", flip ? "right" : "left");
+        rawLabels.push({
+          text: `TELL CUE: ${formatCueText(e.agent, e.label)}`,
+          x: flip ? x - 9 : x + 9,
+          y: y - 6,
+          color: "#ffe59e",
+          align: flip ? "right" : "left",
+          font: "600 10px ui-sans-serif, system-ui, sans-serif",
+          priority: 3,
+        });
       } else if (e.kind === "plant") {
         const pr = 10 + Math.min(20, age * 3);
         ctx.beginPath();
@@ -368,9 +380,16 @@ export default function RoundReplay({ map, clips, title, demoNote, initialT, onC
         ctx.beginPath();
         ctx.arc(x, y, 5, 0, Math.PI * 2);
         ctx.fill();
-        ctx.font = "700 10px ui-sans-serif, system-ui, sans-serif";
         const flip = x > cw * 0.62;
-        drawHaloText(ctx, formatPlantCanvasLabel(e.label), flip ? x - 9 : x + 9, y + 3, "#4fe068", flip ? "right" : "left");
+        rawLabels.push({
+          text: formatPlantCanvasLabel(e.label),
+          x: flip ? x - 9 : x + 9,
+          y: y + 3,
+          color: "#4fe068",
+          align: flip ? "right" : "left",
+          font: "700 10px ui-sans-serif, system-ui, sans-serif",
+          priority: 2,
+        });
       } else if (e.kind === "kill") {
         ctx.strokeStyle = "#00d4aa";
         ctx.lineWidth = 2;
@@ -384,12 +403,19 @@ export default function RoundReplay({ map, clips, title, demoNote, initialT, onC
         ctx.beginPath();
         ctx.arc(x, y, 4.2, 0, Math.PI * 2);
         ctx.fill();
-        if (age < 4) {
-          ctx.font = "500 9.5px ui-sans-serif, system-ui, sans-serif";
-          const flip = x > cw * 0.62;
-          drawHaloText(ctx, `${agentTitle(e.agent)} ${e.label}`, flip ? x - 6 : x + 6, y + 2, "#dbe5f0", flip ? "right" : "left");
-        }
         ctx.globalAlpha = 1;
+        if (age < 4) {
+          const flip = x > cw * 0.62;
+          rawLabels.push({
+            text: `${agentTitle(e.agent)} ${e.label}`,
+            x: flip ? x - 6 : x + 6,
+            y: y + 2,
+            color: "#dbe5f0",
+            align: flip ? "right" : "left",
+            font: "500 9.5px ui-sans-serif, system-ui, sans-serif",
+            priority: 1,
+          });
+        }
       } else {
         ctx.globalAlpha = Math.max(0.14, fade * 0.45);
         ctx.fillStyle = teamCol;
@@ -401,7 +427,9 @@ export default function RoundReplay({ map, clips, title, demoNote, initialT, onC
     }
 
     // Crisp current player tokens on top
+    const playerObstacles: ReplayObstacle[] = [];
     for (const p of lastPosByAgent.values()) {
+      playerObstacles.push({ x: p.x, y: p.y, r: 7 });
       const isCueAgent = cueEvt != null && p.side === cueEvt.side && p.agent === cueEvt.agent;
       ctx.beginPath();
       ctx.arc(p.x, p.y, 6, 0, Math.PI * 2);
@@ -416,6 +444,17 @@ export default function RoundReplay({ map, clips, title, demoNote, initialT, onC
       ctx.textBaseline = "middle";
       ctx.fillText((p.agent || "?").charAt(0).toUpperCase(), p.x, p.y + 0.4);
     }
+
+    // Collision-resolved floating event labels above player tokens (paint highest priority last)
+    const placedLabels = placeReplayLabels(rawLabels, playerObstacles, cw, ch);
+    ctx.save();
+    ctx.textBaseline = "middle";
+    for (let i = placedLabels.length - 1; i >= 0; i--) {
+      const lbl = placedLabels[i];
+      ctx.font = lbl.font;
+      drawHaloText(ctx, lbl.text, lbl.x, lbl.y, lbl.color, lbl.align);
+    }
+    ctx.restore();
 
     // Top-left clock / phase HUD pill
     const phaseLabel = t < 0

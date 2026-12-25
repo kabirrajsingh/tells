@@ -28,14 +28,20 @@ TELLS is a visual VALORANT scouting tool (Cloud9 × JetBrains hackathon, Categor
 | Geometry (maps, zones, aim rays) | `pipeline/tells/geometry.py` | |
 | Analysis + JSON export | `pipeline/tells/analyze.py` | `make analyze` |
 | Tests (synthetic maps only) | `pipeline/tests/` | `make test` |
-| Web app (Next.js 16 static export) | `web/` | `make dev`, `make web` |
+| Web app (Next.js 16 static export) | `web/` | `make dev`, `make web` (`npm run typecheck`, `npm run build`) |
+| Web unit tests (`8` suites) | `web/tests/` | `cd web && npm test` or "Web: unit tests" |
+| Judge auth middleware (fail-closed) | `web/functions/_middleware.ts` | Tested in `web/tests/middleware.test.mjs` |
+| Shared IDE run configs (`8` total) | `.run/` | Incl. "Web: unit tests" and "Data safety check" |
 | Saved SQL for the Database tool window | `pipeline/queries/` | Run against `data/tells.duckdb` |
 
 ## Conventions
 
 - Python 3.14, NumPy + DuckDB, no pandas. Keep the pipeline streaming; files decompress to 50–150× their size.
-- TypeScript strict. The web app reads only `web/public/data/*.json`. Types are in `web/lib/types.ts` and must match `analyze.py`.
+- TypeScript strict (`cd web && npm run typecheck`). The web app reads only `web/public/data/*.json`. Types are in `web/lib/types.ts` and must match `analyze.py`.
+- Keep Qodana at **0/0/0** (0 Critical, 0 High, 0 Moderate) with **zero `# noqa` suppressions**.
 - Next.js 16 differs from older versions: read `web/node_modules/next/dist/docs/` before using a Next API.
+- `web/functions/_middleware.ts` enforces fail-closed HTTP Basic Auth (`JUDGE_USER` / `JUDGE_PASS`) for Cloudflare Pages judge access. Never bypass or weaken it.
 - Colours come from `web/lib/style.ts` (validated categorical slots, each paired with a shape).
+- Before pushing: run `make test`, `make check-data-safety`, and `cd web && npm test && npm run typecheck && npm run build`.
 - After a UI change, build and look at the result in demo mode before calling it done.
 - Log each agent session in `AI_SHOWCASE.md`: the prompt, what the agent did, what failed, and what was caught.

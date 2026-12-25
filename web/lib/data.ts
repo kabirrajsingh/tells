@@ -28,6 +28,11 @@ function b64ToBytes(s: string): Uint8Array {
   return out;
 }
 
+export function clearDataCache(): void {
+  cache.clear();
+  decoded.clear();
+}
+
 export const loadIndex = () => getJSON<IndexDoc>("index.json");
 export const loadTeam = (id: string) => getJSON<TeamDoc>(`teams/${id}.json`);
 
