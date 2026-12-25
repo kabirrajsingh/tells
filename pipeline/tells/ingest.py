@@ -25,16 +25,18 @@ import orjson
 import pyarrow as pa
 try:
     from compression import zstd  # Python 3.14+
-
-    def open_zst(path):
-        return zstd.open(path, "rb")
 except ImportError:  # pragma: no cover - older Pythons
     import io
 
     import zstandard
 
-    def open_zst(path):
-        return io.BufferedReader(zstandard.ZstdDecompressor().stream_reader(open(path, "rb")), buffer_size=1 << 20)
+    zstd = None
+
+
+def open_zst(path):
+    if zstd is not None:
+        return zstd.open(path, "rb")
+    return io.BufferedReader(zstandard.ZstdDecompressor().stream_reader(open(path, "rb")), buffer_size=1 << 20)
 
 from .config import DATA_DIR, DB_PATH, WORK_DIR
 

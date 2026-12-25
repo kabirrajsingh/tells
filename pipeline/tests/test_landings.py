@@ -7,7 +7,6 @@ import math
 import numpy as np
 
 from tells.geometry import (
-    CELL_CM,
     Occupancy,
     _distance_to_wall,
     apply_callout_override,
