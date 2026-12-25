@@ -47,4 +47,4 @@ jobs:
           cache-dependency-path: web/package-lock.json
       - name: Install, type-check, and build web app
         working-directory: web
-        run: npm ci && npx tsc --noEmit && npm run build
+        run: npm ci && npm test && npm run typecheck && npm run build

@@ -36,7 +36,7 @@ export async function onRequest(context: PagesContext): Promise<Response> {
   const expectedUser = context.env.JUDGE_USER;
   const expectedPass = context.env.JUDGE_PASS;
 
-  // Fail closed in production if either secret is missing? Allow bypass only when neither is configured locally.
+  // Fail closed whenever either judge credential secret is unset.
   if (!expectedUser || !expectedPass) {
     return unauthorized();
   }

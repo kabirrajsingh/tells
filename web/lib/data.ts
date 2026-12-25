@@ -7,10 +7,15 @@ function getJSON<T>(path: string): Promise<T> {
   if (!cache.has(path)) {
     cache.set(
       path,
-      fetch(`${base}/data/${path}`).then((r) => {
-        if (!r.ok) throw new Error(`${path}: ${r.status}`);
-        return r.json();
-      }),
+      fetch(`${base}/data/${path}`)
+        .then((r) => {
+          if (!r.ok) throw new Error(`${path}: ${r.status}`);
+          return r.json();
+        })
+        .catch((err) => {
+          cache.delete(path);
+          throw err;
+        }),
     );
   }
   return cache.get(path) as Promise<T>;
@@ -31,15 +36,20 @@ export function loadMap(name: string): Promise<DecodedMap> {
   if (!decoded.has(name)) {
     decoded.set(
       name,
-      getJSON<MapDoc>(`maps/${name}.json`).then((m) => {
-        const z = b64ToBytes(m.zoneGrid);
-        return {
-          ...m,
-          densityArr: b64ToBytes(m.density),
-          maskArr: b64ToBytes(m.mask),
-          zoneArr: new Int16Array(z.buffer, z.byteOffset, z.byteLength / 2),
-        };
-      }),
+      getJSON<MapDoc>(`maps/${name}.json`)
+        .then((m) => {
+          const z = b64ToBytes(m.zoneGrid);
+          return {
+            ...m,
+            densityArr: b64ToBytes(m.density),
+            maskArr: b64ToBytes(m.mask),
+            zoneArr: new Int16Array(z.buffer, z.byteOffset, z.byteLength / 2),
+          };
+        })
+        .catch((err) => {
+          decoded.delete(name);
+          throw err;
+        }),
     );
   }
   return decoded.get(name)!;

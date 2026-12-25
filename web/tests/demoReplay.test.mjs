@@ -102,6 +102,16 @@ function assertNoGridKeys(clip) {
   }
 }
 
+function assertNoDuplicateTracks(clip, ctx) {
+  const seen = new Set();
+  for (const evt of clip.events) {
+    if (evt.kind !== "pos") continue;
+    const key = `${evt.t}|${evt.side}|${evt.agent}`;
+    assert.ok(!seen.has(key), `${ctx}: duplicate (side, agent) track at t=${evt.t} (${evt.side}/${evt.agent})`);
+    seen.add(key);
+  }
+}
+
 function runSuite() {
   const map = makeSyntheticMap(false);
   const tell = { agent: "omen", ability: "dark cover", zone: 0, site: 0 };
@@ -118,8 +128,9 @@ function runSuite() {
   assert.ok(clip.round.startsWith("Synthetic Demo"), `expected round to start with 'Synthetic Demo', got ${clip.round}`);
   assert.equal(clip.won, true);
 
-  // 3. Zero raw GRID keys
+  // 3. Zero raw GRID keys + zero duplicate (side, agent) tracks at any timestamp
   assertNoGridKeys(clip);
+  assertNoDuplicateTracks(clip, "omen");
 
   // 4. Monotonic time ordering + strictly bounded walkable points
   let prevT = -Infinity;
@@ -146,12 +157,40 @@ function runSuite() {
   assert.ok(clip.events.some((e) => e.kind === "cast"), "expected cast events");
   assert.ok(clip.events.some((e) => e.kind === "kill"), "expected kill events");
 
-  // 6. Edge case: single-site map & out-of-range zone/site indices + empty agent/ability fallbacks
+  // 6. Cue agents that previously collided with the fixed attacker roster (jett, sova, uppercase Jett)
+  const cueCases = [
+    { agent: "jett", ability: "tailwind", expectedCueAgent: "jett", expectedLabel: "jett tailwind" },
+    { agent: "sova", ability: "recon bolt", expectedCueAgent: "sova", expectedLabel: "sova recon bolt" },
+    { agent: "Jett", ability: "cloudburst", expectedCueAgent: "jett", expectedLabel: "jett cloudburst" },
+  ];
+  for (const tc of cueCases) {
+    const tcClips = buildSyntheticDemoReplay(map, { agent: tc.agent, ability: tc.ability, zone: 0, site: 0 });
+    assert.equal(tcClips.length, 1);
+    const tcClip = tcClips[0];
+    assert.ok(tcClip.round.startsWith("Synthetic Demo"));
+    assertNoGridKeys(tcClip);
+    assertNoDuplicateTracks(tcClip, `cue=${tc.agent}`);
+    for (let i = 0; i < tcClip.events.length; i++) {
+      assertWalkable(map, tcClip.events[i], `cue=${tc.agent}[${i}]`);
+    }
+    const tcCues = tcClip.events.filter((e) => e.kind === "cue");
+    const tcPlants = tcClip.events.filter((e) => e.kind === "plant");
+    assert.equal(tcCues.length, 1);
+    assert.equal(tcPlants.length, 1);
+    assert.equal(tcCues[0].agent, tc.expectedCueAgent);
+    assert.equal(tcCues[0].label, tc.expectedLabel);
+    const atkAgents = new Set(tcClip.events.filter((e) => e.kind === "pos" && e.side === 0).map((e) => e.agent));
+    assert.equal(atkAgents.size, 5, `cue=${tc.agent}: expected 5 unique attacker agents, got ${[...atkAgents].join(",")}`);
+    assert.ok(atkAgents.has(tc.expectedCueAgent));
+  }
+
+  // 7. Edge case: single-site map & out-of-range zone/site indices + empty agent/ability fallbacks
   const singleSiteMap = makeSyntheticMap(true);
   const fallbackClips = buildSyntheticDemoReplay(singleSiteMap, { agent: "", ability: "", zone: 99, site: 99 });
   assert.equal(fallbackClips.length, 1);
   assert.ok(fallbackClips[0].round.startsWith("Synthetic Demo"));
   assertNoGridKeys(fallbackClips[0]);
+  assertNoDuplicateTracks(fallbackClips[0], "fallback");
   for (let i = 0; i < fallbackClips[0].events.length; i++) {
     assertWalkable(singleSiteMap, fallbackClips[0].events[i], `fallback[${i}]`);
   }

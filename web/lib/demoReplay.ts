@@ -61,6 +61,16 @@ function pickAlternateSite(map: DecodedMap, primarySiteIdx: number): Pt {
   return map.spawns.defender;
 }
 
+const SUPPORT_POOL = ["omen", "sova", "jett", "killjoy", "kayo", "breach"] as const;
+const SUPPORT_ABILITY: Record<string, string> = {
+  omen: "shrouded step",
+  sova: "recon bolt",
+  jett: "tailwind",
+  killjoy: "nanoswarm",
+  kayo: "flash/drive",
+  breach: "fault line",
+};
+
 /**
  * Builds a deterministic, 100%-synthetic tactical round execute interpolating strictly
  * between public aggregate map coordinates (spawns, zone centroids, site centroids).
@@ -76,18 +86,19 @@ export function buildSyntheticDemoReplay(map: DecodedMap, tell: DemoTellSpec): R
   const altSitePt: Pt = pickAlternateSite(map, tell.site >= 0 && tell.site < map.sites.length ? tell.site : 0);
   const siteName = siteObj?.name ?? "Target";
 
-  const cueAgent = tell.agent || "omen";
+  const cueAgent = (tell.agent || "omen").trim().toLowerCase() || "omen";
   const cueAbility = tell.ability || "dark cover";
+  const support = SUPPORT_POOL.filter((a) => a !== cueAgent).slice(0, 4);
 
   const events: ReplayEvent[] = [];
 
-  // 5 attackers advancing from attacker spawn -> cue zone -> target site
+  // 5 unique attackers advancing from attacker spawn -> cue zone -> target site
   const attackers: { agent: string; spread: number; delay: number; lead: boolean }[] = [
     { agent: cueAgent, spread: 0, delay: 0, lead: true },
-    { agent: "sova", spread: -2.2, delay: 0.8, lead: false },
-    { agent: "jett", spread: 2.0, delay: 0.4, lead: false },
-    { agent: "killjoy", spread: -1.3, delay: 1.6, lead: false },
-    { agent: "kayo", spread: 1.4, delay: 1.2, lead: false },
+    { agent: support[0], spread: -2.2, delay: 0.8, lead: false },
+    { agent: support[1], spread: 2.0, delay: 0.4, lead: false },
+    { agent: support[2], spread: -1.3, delay: 1.6, lead: false },
+    { agent: support[3], spread: 1.4, delay: 1.2, lead: false },
   ];
 
   // Spread vector perpendicular to the execute lane
@@ -185,29 +196,29 @@ export function buildSyntheticDemoReplay(map: DecodedMap, tell: DemoTellSpec): R
   events.push({
     t: 16.5,
     side: 0,
-    agent: "sova",
+    agent: support[0],
     x: reconPt[0],
     y: reconPt[1],
     kind: "cast",
-    label: "recon bolt",
+    label: SUPPORT_ABILITY[support[0]] ?? "recon utility",
   });
 
   const entryDashPt = snapWalkable(map, lerpPt(zonePt, sitePt, 0.72));
   events.push({
     t: 20.5,
     side: 0,
-    agent: "jett",
+    agent: support[1],
     x: entryDashPt[0],
     y: entryDashPt[1],
     kind: "cast",
-    label: "tailwind",
+    label: SUPPORT_ABILITY[support[1]] ?? "entry dash",
   });
 
   const kill1Pt = snapWalkable(map, lerpPt(zonePt, sitePt, 0.76));
   events.push({
     t: 22.5,
     side: 0,
-    agent: "jett",
+    agent: support[1],
     x: kill1Pt[0],
     y: kill1Pt[1],
     kind: "kill",
@@ -240,18 +251,18 @@ export function buildSyntheticDemoReplay(map: DecodedMap, tell: DemoTellSpec): R
   events.push({
     t: 34.5,
     side: 0,
-    agent: "killjoy",
+    agent: support[2],
     x: postPlantCastPt[0],
     y: postPlantCastPt[1],
     kind: "cast",
-    label: "nanoswarm",
+    label: SUPPORT_ABILITY[support[2]] ?? "post-plant stall",
   });
 
   const closingKillPt = snapWalkable(map, lerpPt(sitePt, defSpawn, 0.35));
   events.push({
     t: 37.5,
     side: 0,
-    agent: "kayo",
+    agent: support[3],
     x: closingKillPt[0],
     y: closingKillPt[1],
     kind: "kill",

@@ -25,8 +25,8 @@ function RayDiagram() {
       <circle cx="540" cy="227" r="5" fill="#e76624" />
       <text x="555" y="165" fill="#f0a67e" fontSize="13">wire follows the wall normal</text>
       <text x="555" y="182" fill="#f0a67e" fontSize="13">to the opposite wall</text>
-      <text x="40" y="285" fill="#6d7889" fontSize="12">Floor-placed utility (alarm bot, turret, Shear, trip): ray meets floor at eye height ÷ −aim.z, capped at 8–10 m.</text>
-      <text x="40" y="302" fill="#6d7889" fontSize="12">Thrown utility (9 abilities): ridge throw model trained on damage ground truth (5-fold game-grouped CV).</text>
+      <text x="40" y="285" fill="#8794a6" fontSize="12">Floor-placed utility (alarm bot, turret, Shear, trip): ray meets floor at eye height ÷ −aim.z, capped at 8–10 m.</text>
+      <text x="40" y="302" fill="#8794a6" fontSize="12">Thrown utility (9 abilities): ridge throw model trained on damage ground truth (5-fold game-grouped CV).</text>
     </svg>
   );
 }
@@ -37,7 +37,7 @@ function ValidationChart({ rows }: { rows: ValidationEntry[] }) {
   const left = 132;
   const right = 130;
   const plotW = 760 - left - right;
-  const h = 54 + rows.length * rowH;
+  const h = 84 + rows.length * rowH;
   const sx = (v: number) => left + (Math.min(v, maxX) / maxX) * plotW;
 
   return (
@@ -46,19 +46,29 @@ function ValidationChart({ rows }: { rows: ValidationEntry[] }) {
       <text x={left} y="22" fill="#e8edf3" fontSize="12.5" fontWeight="600">
         Median 2D Error vs. Caster-Position Baseline (metres, lower is better)
       </text>
+      <g transform={`translate(${left}, 38)`} fontSize="10" fill="#9aa6b6">
+        <circle cx="4" cy="0" r="4" fill="#e76624" />
+        <text x="12" y="3.5">Wall ray median</text>
+        <circle cx="104" cy="0" r="4" fill="#338ced" />
+        <text x="112" y="3.5">Ridge throw CV median</text>
+        <rect x="236" y="-4" width="18" height="8" rx="2" fill="#338ced" fillOpacity="0.4" />
+        <text x="260" y="3.5">IQR (p25–p75)</text>
+        <circle cx="348" cy="0" r="3.5" fill="#4b5563" stroke="#9aa6b6" strokeWidth="1" />
+        <text x="356" y="3.5">Caster-pos baseline</text>
+      </g>
       {[0, 5, 10, 15, 20, 25].filter((v) => v <= maxX).map((v) => (
         <g key={v}>
-          <line x1={sx(v)} y1={34} x2={sx(v)} y2={h - 14} stroke="#1f2834" strokeWidth="1" />
-          <text x={sx(v)} y={h - 3} fill="#6d7889" fontSize="10" textAnchor="middle">{v}m</text>
+          <line x1={sx(v)} y1={52} x2={sx(v)} y2={h - 22} stroke="#1f2834" strokeWidth="1" />
+          <text x={sx(v)} y={h - 7} fill="#8794a6" fontSize="10" textAnchor="middle">{v}m</text>
         </g>
       ))}
       {rows.map((r, i) => {
-        const y = 48 + i * rowH;
+        const y = 66 + i * rowH;
         const barCol = r.model === "wall_ray_8m" ? "#e76624" : "#338ced";
         return (
           <g key={r.id}>
             <text x={left - 10} y={y + 4} fill="#dce5f0" fontSize="12" textAnchor="end" fontWeight="600">{r.label}</text>
-            <text x={left - 10} y={y + 16} fill="#6d7889" fontSize="10" textAnchor="end">n={r.n.toLocaleString()}</text>
+            <text x={left - 10} y={y + 16} fill="#8794a6" fontSize="10" textAnchor="end">n={r.n.toLocaleString()}</text>
             {/* baseline marker */}
             <circle cx={sx(r.baselineErrM)} cy={y + 2} r="4" fill="#4b5563" stroke="#9aa6b6" strokeWidth="1" />
             <line x1={sx(r.medianErrM)} y1={y + 2} x2={sx(r.baselineErrM)} y2={y + 2} stroke="#364152" strokeWidth="1" strokeDasharray="3 3" />
@@ -75,9 +85,98 @@ function ValidationChart({ rows }: { rows: ValidationEntry[] }) {
           </g>
         );
       })}
-      <g transform={`translate(${left}, ${h - 14})`} />
     </svg>
   );
+}
+
+const BIN_SERIES = [
+  { key: "0-3 m", label: "0–3 m", color: "#5fd3b8", text: "#0b0f14" },
+  { key: "3-6 m", label: "3–6 m", color: "#338ced", text: "#ffffff" },
+  { key: "6-10 m", label: "6–10 m", color: "#d28e05", text: "#0b0f14" },
+  { key: "10 m+", label: "10 m+", color: "#e15b79", text: "#ffffff" },
+] as const;
+
+function ErrorBinsChart({ rows }: { rows: ValidationEntry[] }) {
+  const rowH = 30;
+  const left = 132;
+  const right = 92;
+  const plotW = 760 - left - right;
+  const h = 76 + rows.length * rowH;
+
+  return (
+    <svg viewBox={`0 0 760 ${h}`} role="img" aria-label="Stacked horizontal error distribution bins normalized to 100% per ability">
+      <rect x="0" y="0" width="760" height={h} fill="#0d1117" rx="8" />
+      <text x={left} y="22" fill="#e8edf3" fontSize="12.5" fontWeight="600">
+        Error Distribution by Distance Bucket (% of held-out events)
+      </text>
+      <g transform={`translate(${left}, 38)`} fontSize="10.5" fill="#9aa6b6">
+        {BIN_SERIES.map((b, i) => (
+          <g key={b.key} transform={`translate(${i * 86}, 0)`}>
+            <rect x="0" y="-5" width="12" height="9" rx="2" fill={b.color} />
+            <text x="17" y="3">{b.label}</text>
+          </g>
+        ))}
+      </g>
+      {rows.map((r, i) => {
+        const y = 56 + i * rowH;
+        const binMap = new Map(r.bins.map((b) => [b.label, b.count]));
+        const total = r.bins.reduce((s, b) => s + b.count, 0) || r.n || 1;
+        const within6 = ((binMap.get("0-3 m") ?? 0) + (binMap.get("3-6 m") ?? 0)) / total * 100;
+        let x = left;
+        return (
+          <g key={r.id}>
+            <text x={left - 10} y={y + 10} fill="#dce5f0" fontSize="11.5" textAnchor="end" fontWeight="600">{r.label}</text>
+            <text x={left - 10} y={y + 21} fill="#8794a6" fontSize="9.5" textAnchor="end">n={r.n.toLocaleString()}</text>
+            <rect x={left} y={y + 2} width={plotW} height="18" rx="3" fill="#18202b" />
+            {BIN_SERIES.map((b) => {
+              const count = binMap.get(b.key) ?? 0;
+              const pct = (count / total) * 100;
+              const segW = (count / total) * plotW;
+              const segX = x;
+              x += segW;
+              if (segW <= 0) return null;
+              return (
+                <g key={b.key}>
+                  <rect x={segX} y={y + 2} width={segW} height="18" fill={b.color}>
+                    <title>{`${r.label} · ${b.label}: ${count.toLocaleString()} (${pct.toFixed(1)}%)`}</title>
+                  </rect>
+                  {pct >= 10 && (
+                    <text
+                      x={segX + segW / 2}
+                      y={y + 14.5}
+                      fill={b.text}
+                      fontSize="10"
+                      fontWeight="700"
+                      textAnchor="middle"
+                    >
+                      {Math.round(pct)}%
+                    </text>
+                  )}
+                </g>
+              );
+            })}
+            <text x={left + plotW + 10} y={y + 14.5} fill="#c9d2dd" fontSize="10.5" fontWeight="600">
+              {Math.round(within6)}% ≤6 m
+            </text>
+          </g>
+        );
+      })}
+    </svg>
+  );
+}
+
+function modelLabel(kind: "wall" | "floor" | "thrown", maxRangeCm: number): string {
+  const m = Math.round(maxRangeCm / 100);
+  if (kind === "wall") return `wall ray (${m} m)`;
+  if (kind === "floor") return `floor ray (${m} m)`;
+  return "ridge throw";
+}
+
+function eventBucket(name: string): "vct" | "gc25" | "gc26" | "other" {
+  if (/VCT|Masters/i.test(name)) return "vct";
+  if (/Game Changers/i.test(name) && name.includes("2025")) return "gc25";
+  if (/Game Changers/i.test(name) && name.includes("2026")) return "gc26";
+  return "other";
 }
 
 function PIWinRateChart({ data }: { data: Partial<Record<"attacker" | "defender", PIWinRateSide>> }) {
@@ -112,7 +211,7 @@ function PIWinRateChart({ data }: { data: Partial<Record<"attacker" | "defender"
       {["Q1\n(unpredictable)", "Q2", "Q3", "Q4\n(most predictable)"].map((lbl, i) => (
         <text key={lbl} x={sx(i)} y={h - 20} fill="#9aa6b6" fontSize="10.5" textAnchor="middle">
           {lbl.split("\n")[0]}
-          {lbl.split("\n")[1] && <tspan x={sx(i)} dy="12" fill="#6d7889" fontSize="9.5">{lbl.split("\n")[1]}</tspan>}
+          {lbl.split("\n")[1] && <tspan x={sx(i)} dy="12" fill="#8794a6" fontSize="9.5">{lbl.split("\n")[1]}</tspan>}
         </text>
       ))}
       {sides.map(([name, sData, col]) => {
@@ -144,16 +243,27 @@ function PIWinRateChart({ data }: { data: Partial<Record<"attacker" | "defender"
 
 export default function Method() {
   const [index, setIndex] = useState<IndexDoc | null>(null);
+  const [loadFailed, setLoadFailed] = useState(false);
+  const [demo, setDemo] = useState(false);
   useEffect(() => {
-    loadIndex().then(setIndex).catch(() => null);
+    setDemo(new URLSearchParams(window.location.search).get("demo") === "1");
+    loadIndex().then(setIndex).catch(() => setLoadFailed(true));
   }, []);
   const valRows = index?.validation ?? [];
   const totalValN = valRows.reduce((s, r) => s + r.n, 0);
+  const plausRows = (index?.placeables ?? []).filter((p) => p.plausibility);
+  const totalPlausN = plausRows.reduce((s, p) => s + (p.plausibility?.n ?? 0), 0);
   const bt = index?.backtest;
+  const events = index?.dataset.events ?? [];
+  const totalEventMatches = events.reduce((s, [, n]) => s + n, 0);
+  const vctStats = events.filter(([name]) => eventBucket(name) === "vct");
+  const gc25Stats = events.filter(([name]) => eventBucket(name) === "gc25");
+  const gc26Stats = events.filter(([name]) => eventBucket(name) === "gc26");
+  const sumMatches = (list: [string, number][]) => list.reduce((s, [, n]) => s + n, 0);
 
   return (
     <div className="doc">
-      <Link href="/">← Back to the scouting view</Link>
+      <Link href={demo ? "/?demo=1" : "/"}>← Back to the scouting view</Link>
       <h1>How TELLS works</h1>
       <p className="lede">
         GRID tells us <em>that</em> an ability was cast. It doesn’t tell us <em>where it landed</em>. TELLS estimates
@@ -168,7 +278,7 @@ export default function Method() {
         cells people have stood in are the floor, and the edge of that area is the wall. Sites are the centres of
         every bomb plant on the map, and spawns are where players stand when each round starts. Callout zones are
         generated (18 areas per map) and can be renamed to real VALORANT callouts via the built-in{" "}
-        <Link href="/label">Callout Labeller</Link>.
+        <Link href={demo ? "/label?demo=1" : "/label"}>Callout Labeller</Link>.
       </p>
 
       <h2>2 · Estimating where utility lands (8 Sentinel + 7 Thrown)</h2>
@@ -186,10 +296,17 @@ export default function Method() {
         wall_dist)</code> fitted to damage events and evaluated with <b>5-fold cross-validation grouped by match</b>.
       </p>
 
+      {loadFailed && (
+        <div className="error-banner" role="alert">
+          Aggregate metrics JSON is not loaded yet (run the pipeline or view behind the judge login to display live validation charts).
+        </div>
+      )}
+
       {valRows.length > 0 && (
         <>
           <h3>Ground-truth validation ({totalValN.toLocaleString()} held-out damage events)</h3>
           <div className="diagram"><ValidationChart rows={valRows} /></div>
+          <div className="table-scroll">
           <table>
             <thead>
               <tr>
@@ -212,6 +329,51 @@ export default function Method() {
               ))}
             </tbody>
           </table>
+          </div>
+          <div className="diagram"><ErrorBinsChart rows={valRows} /></div>
+        </>
+      )}
+
+      {plausRows.length > 0 && (
+        <>
+          <h3>Geometric Plausibility Summary (All {plausRows.length} Abilities · {totalPlausN.toLocaleString()} casts)</h3>
+          <div className="table-scroll">
+            <table>
+              <thead>
+                <tr>
+                  <th>Ability</th><th>Model</th><th>n</th><th>Valid ray / throw</th>
+                  <th>Near wall (≤1.5 m)</th><th>Walkable</th><th>Median range</th>
+                </tr>
+              </thead>
+              <tbody>
+                {plausRows.map((p) => {
+                  const pl = p.plausibility!;
+                  return (
+                    <tr key={p.id}>
+                      <td>
+                        {p.label} <small>({p.agent})</small>
+                        {p.category === "placeable" && <span className="pill" style={{ marginLeft: 6, fontSize: 10, fontWeight: 500 }}>Sentinel</span>}
+                      </td>
+                      <td>{modelLabel(p.kind, p.max_range)}</td>
+                      <td>{pl.n.toLocaleString()}</td>
+                      <td>{(pl.hitWall * 100).toFixed(1)}%</td>
+                      <td>{(pl.nearWall * 100).toFixed(1)}%</td>
+                      <td>{(pl.walkable * 100).toFixed(1)}%</td>
+                      <td>{pl.medianRangeM.toFixed(1)} m</td>
+                    </tr>
+                  );
+                })}
+              </tbody>
+            </table>
+          </div>
+          <p className="fine">
+            <strong>Valid ray / throw</strong> reports the model&apos;s geometry flag per cast: for <em>wall rays</em>,
+            the share reaching a wall before the 8 m / 15 m cap (remaining rays stop at the cap); for <em>floor rays</em>,
+            eye-height floor intersection (clipped at walls if reached first); for <em>ridge throws</em>, casts with a
+            non-degenerate horizontal aim vector clamped to map bounds (accuracy for the 9 thrown abilities is evaluated
+            by 5-fold game-grouped CV above). Thrown utilities land on boxes, ledges, or mask edges more often than
+            placed gear, explaining their 69%–87% walkable share vs. 99.8%–100.0% for wall/floor placements.
+          </p>
         </>
       )}
 
@@ -262,10 +424,66 @@ export default function Method() {
         <li><b>Operator profile:</b> holder carries an Operator at barrier drop; first sighting in 0–20 s vs 20–40 s; aggressive = forwardness &gt; 75th percentile for that map/side/window.</li>
         <li><b>Tells:</b> early cast cue (−3 s to 15 s) predicting plant site (n ≥ 6, ≥ 60%, ≥ 1.25× base rate), ranked by 90% Wilson lower bound.</li>
         <li><b>Anti-strat cards:</b> for heavily trapped defence zones (≥ 35%, n ≥ 8), compares attacker win rate hitting the nearest site vs. avoiding it, and surfaces the top clearing/info utility used in won rounds.</li>
-        <li><b>2D round replays:</b> compact event-based playback (−3 s to 65 s) strictly gated behind the judge login; hidden in <code>?demo=1</code> public mode.</li>
+        <li><b>2D round replays:</b> compact event-based playback (−3 s to 65 s) strictly gated behind the judge login; <code>?demo=1</code> plays a 100%-synthetic demo preview interpolated from public aggregate map coordinates (zero raw GRID data).</li>
       </ul>
 
-      <h2>6 · Data &amp; licence</h2>
+      {events.length > 0 && (
+        <>
+          <h2>6 · Dataset &amp; Tournament Coverage</h2>
+          <div className="stat-grid" style={{ gridTemplateColumns: "repeat(auto-fit, minmax(190px, 1fr))" }}>
+            <div className="stat-box">
+              <div className="stat-k">VCT Americas / Masters</div>
+              <div className="stat-v">{sumMatches(vctStats).toLocaleString()}</div>
+              <div className="stat-sub">{vctStats.length} events · main team (1 Hz)</div>
+            </div>
+            <div className="stat-box">
+              <div className="stat-k">Game Changers 2025</div>
+              <div className="stat-v">{sumMatches(gc25Stats).toLocaleString()}</div>
+              <div className="stat-sub">{gc25Stats.length} events · 5 Hz positional feed</div>
+            </div>
+            <div className="stat-box">
+              <div className="stat-k">Game Changers 2026</div>
+              <div className="stat-v">{sumMatches(gc26Stats).toLocaleString()}</div>
+              <div className="stat-sub">{gc26Stats.length} events · 5 Hz positional feed</div>
+            </div>
+          </div>
+          <details style={{ marginTop: 10 }}>
+            <summary style={{ cursor: "pointer", color: "#8fbaf0", fontSize: 13.5 }}>
+              View all {events.length} tournaments ({totalEventMatches.toLocaleString()} series entries)
+            </summary>
+            <div className="table-scroll" style={{ marginTop: 8 }}>
+              <table>
+                <thead>
+                  <tr>
+                    <th>Tournament</th><th>Circuit</th><th>Matches</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {events.map(([name, count]) => {
+                    const bucket = eventBucket(name);
+                    const tag = bucket === "vct" ? "VCT / Masters" : bucket === "gc25" ? "GC 2025" : bucket === "gc26" ? "GC 2026" : "Other";
+                    return (
+                      <tr key={name}>
+                        <td>{name}</td>
+                        <td><span className="pill" style={{ fontSize: 10.5, fontWeight: 500 }}>{tag}</span></td>
+                        <td>{count.toLocaleString()}</td>
+                      </tr>
+                    );
+                  })}
+                </tbody>
+              </table>
+            </div>
+            {index && totalEventMatches !== index.dataset.matches && (
+              <p className="fine">
+                Lists {totalEventMatches.toLocaleString()} series records across {events.length} events;{" "}
+                {index.dataset.matches.toLocaleString()} matches contain played map data in the scouting index.
+              </p>
+            )}
+          </details>
+        </>
+      )}
+
+      <h2>7 · Data &amp; licence</h2>
       <p>
         Match data © GRID eSports GmbH and Riot Games; ability supplement © Cloud9 Esports. Read from a local clone at
         build time, never committed, and deployed behind HTTP Basic Auth (Cloudflare Pages Function reading{" "}

@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import Link from "next/link";
 import MapCanvas, { type Mark } from "@/components/MapCanvas";
 import { Cards, OperatorPanel, PredictPanel, TellsPanel, UtilityPanel } from "@/components/Panels";
@@ -37,13 +37,20 @@ export default function Home() {
   const [patchFilter, setPatchFilter] = useState<string>("all");
   const [compFilter, setCompFilter] = useState<string>("all");
   const [windows, setWindows] = useState<Set<string>>(new Set(["buy", "0-20", "20-40"]));
+  const [outcomeFilter, setOutcomeFilter] = useState<"all" | "won" | "lost">("all");
   const [player, setPlayer] = useState<number>(-1);
+  const [showHeat, setShowHeat] = useState(true);
+  const [showPoints, setShowPoints] = useState(true);
   const [showRays, setShowRays] = useState(false);
   const [showZones, setShowZones] = useState(true);
   const [demo, setDemo] = useState(false);
   const [focus, setFocus] = useState<{ zones: number[]; site: number | null } | null>(null);
-  const [activeReplay, setActiveReplay] = useState<{ id: string; title: string } | null>(null);
+  const [activeReplay, setActiveReplay] = useState<{ id: string; title: string; initialT?: number } | null>(null);
   const [error, setError] = useState<string | null>(null);
+  const [loadError, setLoadError] = useState<string | null>(null);
+  const [ready, setReady] = useState(false);
+  const wantReplayRef = useRef(false);
+  const wantReplayTimeRef = useRef<number | undefined>(undefined);
 
   useEffect(() => {
     loadIndex()
@@ -56,45 +63,94 @@ export default function Home() {
         setAbilities(defAb);
         const params = new URLSearchParams(window.location.search);
         setDemo(params.get("demo") === "1");
+        if (params.get("replay") === "1") wantReplayRef.current = true;
+        const rtRaw = params.get("rt");
+        if (rtRaw != null && rtRaw !== "") {
+          const rtNum = Number(rtRaw);
+          if (Number.isFinite(rtNum)) wantReplayTimeRef.current = rtNum;
+        }
         const tabP = params.get("tab");
+        const sideP = params.get("side");
         if (tabP === "utility" || tabP === "operator" || tabP === "tells" || tabP === "predict" || tabP === "prep") {
           setTab(tabP);
         }
-        const sideP = params.get("side");
-        if (sideP === "attacker" || sideP === "defender" || sideP === "both") setSide(sideP);
+        if (sideP === "attacker" || sideP === "defender" || sideP === "both") {
+          setSide(tabP === "operator" && sideP === "both" ? "defender" : sideP);
+        } else if (tabP === "tells") {
+          setSide("attacker");
+        }
         if (params.get("map")) setMapName(params.get("map"));
         const want = params.get("team");
         const opp = ix.teams.filter((t) => t.c9gcOpponent);
         const byRounds = (t: { maps: Record<string, number> }) => Object.values(t.maps).reduce((a, b) => a + b, 0);
         const def = [...opp].sort((a, b) => byRounds(b) - byRounds(a))[0] ?? ix.teams[0];
+        if (!def) {
+          setError("No teams found in web/public/data/index.json.");
+          return;
+        }
         setTeamId(want && ix.teams.some((t) => t.id === want) ? want : def.id);
+        setReady(true);
       })
       .catch(() => setError("No data yet. Run the pipeline (see README) to generate web/public/data."));
   }, []);
 
   useEffect(() => {
+    if (!ready || !index || !teamId) return;
+    const params = new URLSearchParams();
+    params.set("team", teamId);
+    if (mapName) params.set("map", mapName);
+    params.set("tab", tab);
+    params.set("side", side);
+    if (demo) params.set("demo", "1");
+    const qs = params.toString();
+    window.history.replaceState(null, "", qs ? `${window.location.pathname}?${qs}` : window.location.pathname);
+  }, [ready, index, teamId, mapName, tab, side, demo]);
+
+  useEffect(() => {
     if (!teamId) return;
+    let cancelled = false;
     setTeam(null);
-    loadTeam(teamId).then((t) => {
-      setTeam(t);
-      const maps = Object.entries(t.maps).sort((a, b) => b[1].evidence.all.rounds - a[1].evidence.all.rounds);
-      setMapName((cur) => (cur && t.maps[cur] ? cur : maps[0]?.[0] ?? null));
-      setPlayer(-1);
-      setAgentFilter("all");
-      setPatchFilter("all");
-      setCompFilter("all");
-      setFocus(null);
-      setActiveReplay(null);
-    });
+    setLoadError(null);
+    loadTeam(teamId)
+      .then((t) => {
+        if (cancelled) return;
+        setTeam(t);
+        const maps = Object.entries(t.maps).sort((a, b) => b[1].evidence.all.rounds - a[1].evidence.all.rounds);
+        setMapName((cur) => (cur && t.maps[cur] ? cur : maps[0]?.[0] ?? null));
+        setPlayer(-1);
+        setAgentFilter("all");
+        setPatchFilter("all");
+        setCompFilter("all");
+        setOutcomeFilter("all");
+        setFocus(null);
+        setActiveReplay(null);
+      })
+      .catch(() => {
+        if (!cancelled) setLoadError("Could not load team data. Try another team or refresh.");
+      });
+    return () => {
+      cancelled = true;
+    };
   }, [teamId]);
 
   useEffect(() => {
     if (!mapName) return;
-    loadMap(mapName).then(setMap);
+    let cancelled = false;
+    setLoadError(null);
+    loadMap(mapName)
+      .then((m) => {
+        if (!cancelled) setMap(m);
+      })
+      .catch(() => {
+        if (!cancelled) setLoadError(`Could not load map geometry for ${mapTitle(mapName)}.`);
+      });
     setFocus(null);
     setPatchFilter("all");
     setCompFilter("all");
     setActiveReplay(null);
+    return () => {
+      cancelled = true;
+    };
   }, [mapName]);
 
   const ctx: NameCtx = useMemo(
@@ -129,9 +185,69 @@ export default function Home() {
       if (wantCompIdx >= 0 && p[14] !== wantCompIdx) return false;
       if (side !== "both" && p[1] !== (side === "attacker" ? 0 : 1)) return false;
       if (player >= 0 && p[3] !== player) return false;
+      if (outcomeFilter === "won" && p[12] !== 1) return false;
+      if (outcomeFilter === "lost" && p[12] !== 0) return false;
       return wins.some((w) => p[2] >= w.lo && p[2] < w.hi);
     });
-  }, [tm, index, utilCat, abilities, agentFilter, patchFilter, compFilter, side, player, windows]);
+  }, [tm, index, utilCat, abilities, agentFilter, patchFilter, compFilter, side, player, outcomeFilter, windows]);
+
+  useEffect(() => {
+    if (!wantReplayRef.current || !team || !tm || !map || tab !== "tells") return;
+    wantReplayRef.current = false;
+    const firstTell = tm.tells.tells?.find((tl) => Boolean(tl.replayId));
+    if (firstTell?.replayId) {
+      const initT = wantReplayTimeRef.current;
+      wantReplayTimeRef.current = undefined;
+      setActiveReplay({
+        id: firstTell.replayId,
+        title: fillText(firstTell.text, team, mapName!, ctx),
+        initialT: initT,
+      });
+    }
+  }, [team, tm, map, tab, mapName, ctx]);
+
+  function selectTab(next: Tab) {
+    if (next === "tells" && side === "defender") setSide("attacker");
+    else if (next === "operator" && side === "both") setSide("defender");
+    setTab(next);
+  }
+
+  function toggleZoneFocus(z: number) {
+    setFocus((cur) =>
+      cur && cur.site == null && cur.zones.length === 1 && cur.zones[0] === z
+        ? null
+        : { zones: [z], site: null },
+    );
+  }
+
+  function toggleFocus(next: { zones: number[]; site: number | null }) {
+    setFocus((cur) => {
+      if (
+        cur &&
+        cur.site === next.site &&
+        cur.zones.length === next.zones.length &&
+        cur.zones.every((z, i) => z === next.zones[i])
+      ) {
+        return null;
+      }
+      return next;
+    });
+  }
+
+  function resetUtilityFilters() {
+    setAgentFilter("all");
+    setPatchFilter("all");
+    setCompFilter("all");
+    setPlayer(-1);
+    setOutcomeFilter("all");
+    setWindows(new Set(["buy", "0-20", "20-40"]));
+    if (!index) return;
+    const next = new Set<number>();
+    index.placeables.forEach((p, i) => {
+      if (p.category === utilCat) next.add(i);
+    });
+    setAbilities(next);
+  }
 
   function switchCategory(cat: UtilCat) {
     setUtilCat(cat);
@@ -180,12 +296,33 @@ export default function Home() {
       return { marks, heat: null };
     }
     if (tab === "tells") {
-      const marks: Mark[] = (tm.tells.tells ?? []).map((tl) => {
+      const tellsList = (tm.tells.tells ?? []).filter((tl) => Boolean(map.zones[tl.zone]));
+      const tipsByZone = new Map<number, string[]>();
+      for (const tl of tellsList) {
+        const line = `${fillText(tl.text, team, mapName!, ctx)} (${tl.k}/${tl.n})`;
+        if (!tipsByZone.has(tl.zone)) tipsByZone.set(tl.zone, []);
+        tipsByZone.get(tl.zone)!.push(line);
+      }
+      const hasFocus = Boolean(focus && (focus.zones.length > 0 || focus.site != null));
+      const marks: Mark[] = tellsList.map((tl) => {
         const z = map.zones[tl.zone];
         const st = map.sites[tl.site];
+        const matchesFocus = !hasFocus || (
+          focus!.zones.length > 0 && focus!.site != null
+            ? focus!.zones.includes(tl.zone) && focus!.site === tl.site
+            : focus!.zones.length > 0
+              ? focus!.zones.includes(tl.zone)
+              : focus!.site === tl.site
+        );
+        const zoneLines = tipsByZone.get(tl.zone) ?? [];
+        const tip = zoneLines.length > 1
+          ? `${z.name} (${zoneLines.length} tells)\n${zoneLines.join("\n")}`
+          : `${fillText(tl.text, team, mapName!, ctx)}\n${tl.k}/${tl.n} rounds`;
         return {
           x: z.x, y: z.y, x2: st?.x, y2: st?.y, color: "#e76624", shape: "dot" as const, r: 5,
-          tip: `${fillText(tl.text, team, mapName!, ctx)}\n${tl.k}/${tl.n} rounds`,
+          arrow: true,
+          dim: !matchesFocus,
+          tip,
         };
       });
       return { marks, heat: null };
@@ -208,7 +345,7 @@ export default function Home() {
       return { marks, heat: null };
     }
     return { marks: [], heat: null };
-  }, [tab, tm, map, filtered, side, team, index, demo, ctx, mapName]);
+  }, [tab, tm, map, filtered, side, team, index, demo, ctx, mapName, focus]);
 
   function onCard(c: Card) {
     if (c.type === "tell") setTab("tells");
@@ -222,6 +359,10 @@ export default function Home() {
         setUtilCat(index.placeables[i].category);
         setAbilities(new Set([i]));
         setAgentFilter("all");
+        setPlayer(-1);
+        setPatchFilter("all");
+        setCompFilter("all");
+        setWindows(new Set(["buy", "0-20", "20-40", "40+"]));
       }
     }
     setFocus({ zones: c.zone != null ? [c.zone] : [], site: c.site ?? null });
@@ -230,7 +371,7 @@ export default function Home() {
   function onPrepSelect(m: string, c?: Card) {
     setMapName(m);
     if (c) onCard(c);
-    else setTab("utility");
+    else selectTab("utility");
   }
 
   const activeReplayClips = useMemo(() => {
@@ -261,6 +402,26 @@ export default function Home() {
     .map((p, i) => ({ p, i }))
     .filter(({ p }) => p.category === utilCat && (agentFilter === "all" || p.agent === agentFilter));
 
+  const hasC9GC = index.teams.some((t) => t.id === "3429");
+  const byTotalRounds = (t: { maps: Record<string, number> }) => Object.values(t.maps).reduce((a, b) => a + b, 0);
+  const topOpponent = [...index.teams.filter((t) => t.c9gcOpponent)].sort((a, b) => byTotalRounds(b) - byTotalRounds(a))[0] ?? null;
+  const catAllChecked = index.placeables
+    .map((p, i) => ({ p, i }))
+    .filter(({ p }) => p.category === utilCat)
+    .every(({ i }) => abilities.has(i));
+  const hasNonDefaultUtilFilters =
+    agentFilter !== "all" ||
+    patchFilter !== "all" ||
+    compFilter !== "all" ||
+    player !== -1 ||
+    outcomeFilter !== "all" ||
+    windows.size !== 3 ||
+    !windows.has("buy") ||
+    !windows.has("0-20") ||
+    !windows.has("20-40") ||
+    !catAllChecked;
+  const hasFocus = Boolean(focus && (focus.zones.length > 0 || focus.site != null));
+
   return (
     <div className="app">
       <header className="topbar no-print">
@@ -276,15 +437,15 @@ export default function Home() {
           <label className="toggle" title="Hide non-Cloud9 team and player names (for public video and screenshots)">
             <input type="checkbox" checked={demo} onChange={(e) => setDemo(e.target.checked)} /> Demo names
           </label>
-          <Link href="/label" className="link">Callouts</Link>
-          <Link href="/method" className="link">How it works</Link>
+          <Link href={demo ? "/label?demo=1" : "/label"} className="link">Callouts</Link>
+          <Link href={demo ? "/method?demo=1" : "/method"} className="link">How it works</Link>
         </div>
       </header>
 
       <aside className="filters no-print">
         <section>
           <h3>Team</h3>
-          <select value={teamId} onChange={(e) => setTeamId(e.target.value)}>
+          <select aria-label="Select team" value={teamId} onChange={(e) => setTeamId(e.target.value)}>
             {groups.map(([label, ts]) =>
               ts.length ? (
                 <optgroup key={label} label={label}>
@@ -297,6 +458,30 @@ export default function Home() {
               ) : null,
             )}
           </select>
+          {(hasC9GC || topOpponent) && (
+            <div className="quick-team-row" role="group" aria-label="Quick team shortcuts">
+              {hasC9GC && (
+                <button
+                  type="button"
+                  className={teamId === "3429" ? "quick-pill on" : "quick-pill"}
+                  aria-pressed={teamId === "3429"}
+                  onClick={() => setTeamId("3429")}
+                >
+                  Cloud9 GC
+                </button>
+              )}
+              {topOpponent && topOpponent.id !== "3429" && (
+                <button
+                  type="button"
+                  className={teamId === topOpponent.id ? "quick-pill on" : "quick-pill"}
+                  aria-pressed={teamId === topOpponent.id}
+                  onClick={() => setTeamId(topOpponent.id)}
+                >
+                  Top Opponent
+                </button>
+              )}
+            </div>
+          )}
           {teamRef.isC9 && <div className="badge c9">Self-scout: this is Cloud9</div>}
           {teamRef.lowRateShare > 0 && (
             <div className="badge warn" title="VCT Americas 2025 positions were sampled once per second">
@@ -311,7 +496,7 @@ export default function Home() {
               {Object.entries(team.maps)
                 .sort((a, b) => b[1].evidence.all.rounds - a[1].evidence.all.rounds)
                 .map(([m, d]) => (
-                  <button key={m} className={m === mapName ? "chip on" : "chip"} onClick={() => setMapName(m)}>
+                  <button type="button" key={m} className={m === mapName ? "chip on" : "chip"} aria-pressed={m === mapName} onClick={() => setMapName(m)}>
                     {mapTitle(m)} <small>{d.evidence.all.rounds}</small>
                   </button>
                 ))}
@@ -321,9 +506,17 @@ export default function Home() {
         {tab !== "prep" && (
           <section>
             <h3>Side</h3>
-            <div className="seg">
+            <div className="seg" role="group" aria-label="Side filter">
               {(["defender", "attacker", "both"] as SideSel[]).map((s) => (
-                <button key={s} className={side === s ? "on" : ""} onClick={() => setSide(s)}>
+                <button
+                  type="button"
+                  key={s}
+                  className={side === s ? "on" : ""}
+                  aria-pressed={side === s}
+                  disabled={tab === "operator" && s === "both"}
+                  title={tab === "operator" && s === "both" ? "Operator profile is split by Attack or Defence" : undefined}
+                  onClick={() => setSide(s)}
+                >
                   {s === "both" ? "Both" : s === "attacker" ? "Attack" : "Defence"}
                 </button>
               ))}
@@ -334,18 +527,18 @@ export default function Home() {
           <>
             <section>
               <h3>Utility category</h3>
-              <div className="seg">
-                <button className={utilCat === "placeable" ? "on" : ""} onClick={() => switchCategory("placeable")}>
+              <div className="seg" role="group" aria-label="Utility category">
+                <button type="button" className={utilCat === "placeable" ? "on" : ""} aria-pressed={utilCat === "placeable"} onClick={() => switchCategory("placeable")}>
                   Sentinel (8)
                 </button>
-                <button className={utilCat === "thrown" ? "on" : ""} onClick={() => switchCategory("thrown")}>
+                <button type="button" className={utilCat === "thrown" ? "on" : ""} aria-pressed={utilCat === "thrown"} onClick={() => switchCategory("thrown")}>
                   Thrown (7)
                 </button>
               </div>
             </section>
             <section>
               <h3>Agent</h3>
-              <select value={agentFilter} onChange={(e) => setAgentFilter(e.target.value)}>
+              <select aria-label="Filter by agent" value={agentFilter} onChange={(e) => setAgentFilter(e.target.value)}>
                 <option value="all">All agents</option>
                 {availableAgents.map((a) => (
                   <option key={a} value={a}>{a}</option>
@@ -376,8 +569,10 @@ export default function Home() {
               <div className="chips">
                 {WINDOWS.map((w) => (
                   <button
+                    type="button"
                     key={w.id}
                     className={windows.has(w.id) ? "chip on" : "chip"}
+                    aria-pressed={windows.has(w.id)}
                     onClick={() => {
                       const n = new Set(windows);
                       if (n.has(w.id)) n.delete(w.id);
@@ -393,7 +588,7 @@ export default function Home() {
             {tm && (tm.patches?.length ?? 0) > 1 && (
               <section>
                 <h3>Patch</h3>
-                <select value={patchFilter} onChange={(e) => setPatchFilter(e.target.value)}>
+                <select aria-label="Filter by patch" value={patchFilter} onChange={(e) => setPatchFilter(e.target.value)}>
                   <option value="all">All patches ({tm.patches!.length})</option>
                   {tm.patches!.map((pt) => (
                     <option key={pt} value={pt}>Patch {pt}</option>
@@ -404,7 +599,7 @@ export default function Home() {
             {tm && (tm.comps?.length ?? 0) > 1 && (
               <section>
                 <h3>Composition</h3>
-                <select value={compFilter} onChange={(e) => setCompFilter(e.target.value)}>
+                <select aria-label="Filter by team composition" value={compFilter} onChange={(e) => setCompFilter(e.target.value)}>
                   <option value="all">All comps ({tm.comps!.length})</option>
                   {tm.comps!.map((cp) => (
                     <option key={cp} value={cp}>{cp}</option>
@@ -415,7 +610,7 @@ export default function Home() {
             {team && (
               <section>
                 <h3>Player</h3>
-                <select value={player} onChange={(e) => setPlayer(Number(e.target.value))}>
+                <select aria-label="Filter by player" value={player} onChange={(e) => setPlayer(Number(e.target.value))}>
                   <option value={-1}>All players</option>
                   {team.players.slice(0, 10).map((p, i) => (
                     <option key={i} value={i}>
@@ -425,19 +620,46 @@ export default function Home() {
                 </select>
               </section>
             )}
+            <section>
+              <h3>Round outcome</h3>
+              <div className="seg" role="group" aria-label="Filter by round outcome">
+                {([["all", "All"], ["won", "Won"], ["lost", "Lost"]] as ["all" | "won" | "lost", string][]).map(([val, lbl]) => (
+                  <button
+                    type="button"
+                    key={val}
+                    className={outcomeFilter === val ? "on" : ""}
+                    aria-pressed={outcomeFilter === val}
+                    onClick={() => setOutcomeFilter(val)}
+                  >
+                    {lbl}
+                  </button>
+                ))}
+              </div>
+            </section>
+            {hasNonDefaultUtilFilters && (
+              <div className="filter-reset-row">
+                <button type="button" className="chip" onClick={resetUtilityFilters}>Reset filters</button>
+              </div>
+            )}
           </>
         )}
         {tab !== "prep" && (
           <section>
             <h3>Layers</h3>
-            {tab === "utility" && <label className="check"><input type="checkbox" checked={showRays} onChange={(e) => setShowRays(e.target.checked)} /> Aim rays (cast → landing)</label>}
+            {tab === "utility" && (
+              <>
+                <label className="check"><input type="checkbox" checked={showHeat} onChange={(e) => setShowHeat(e.target.checked)} /> Heatmap</label>
+                <label className="check"><input type="checkbox" checked={showPoints} onChange={(e) => setShowPoints(e.target.checked)} /> Landings</label>
+                <label className="check"><input type="checkbox" checked={showRays} onChange={(e) => setShowRays(e.target.checked)} /> Aim rays (cast → landing)</label>
+              </>
+            )}
             <label className="check"><input type="checkbox" checked={showZones} onChange={(e) => setShowZones(e.target.checked)} /> Zone names</label>
           </section>
         )}
       </aside>
 
       <main className="centre">
-        <nav className="tabs no-print">
+        <nav className="tabs no-print" role="tablist" aria-label="Scouting views">
           {([
             ["utility", "Utility placement"],
             ["operator", "Operator profile"],
@@ -445,15 +667,16 @@ export default function Home() {
             ["predict", teamRef.isC9 ? "Self-scout & predictability" : "Predictability"],
             ["prep", "Match Prep"],
           ] as [Tab, string][]).map(([id, label]) => (
-            <button key={id} className={tab === id ? "on" : ""} onClick={() => setTab(id)}>{label}</button>
+            <button type="button" role="tab" aria-selected={tab === id} key={id} className={tab === id ? "on" : ""} onClick={() => selectTab(id)}>{label}</button>
           ))}
         </nav>
+        {loadError && <div className="error-banner" role="alert">{loadError}</div>}
         {!team ? (
-          <div className="empty">Loading…</div>
+          <div className="empty">{loadError ?? "Loading…"}</div>
         ) : tab === "prep" ? (
           <PrepDossier team={team} ctx={ctx} onSelectMap={onPrepSelect} />
         ) : !tm || !map ? (
-          <div className="empty">Loading…</div>
+          <div className="empty">{loadError ?? "Loading…"}</div>
         ) : (
           <>
             <div className="evidence">
@@ -463,6 +686,11 @@ export default function Home() {
                   {" "}· {ev.rounds} {side === "both" ? "" : side === "attacker" ? "attack " : "defence "}rounds
                   {ev.wins != null ? ` (${pct(ev.wins, ev.rounds)} WR)` : ""} · {ev.games} maps · {ev.matches} matches analysed
                 </span>
+              )}
+              {hasFocus && (
+                <button type="button" className="chip clear-focus" onClick={() => setFocus(null)}>
+                  Clear focus ×
+                </button>
               )}
               {tab === "utility" && (
                 <span className="n">
@@ -475,28 +703,45 @@ export default function Home() {
               <MapCanvas
                 map={map}
                 marks={marks}
-                heat={heat}
+                heat={tab === "utility" && showHeat ? heat : null}
                 showRays={showRays}
+                showPoints={tab === "utility" ? showPoints : true}
                 showZones={showZones}
                 highlightZones={focus?.zones ?? []}
                 highlightSite={focus?.site ?? null}
               />
               <div className="panel">
                 {tab === "utility" && (
-                  <UtilityPanel index={index} placements={filtered} map={map} evidence={ev} onZone={(z) => setFocus({ zones: [z], site: null })} />
+                  <UtilityPanel
+                    index={index}
+                    placements={filtered}
+                    map={map}
+                    evidence={ev}
+                    activeZones={focus?.zones ?? []}
+                    onZone={toggleZoneFocus}
+                  />
                 )}
                 {tab === "operator" && (
-                  <OperatorPanel tm={tm} team={team} map={map} side={side === "both" ? "defender" : side} ctx={ctx} />
+                  <OperatorPanel
+                    tm={tm}
+                    team={team}
+                    map={map}
+                    side={side === "both" ? "defender" : side}
+                    ctx={ctx}
+                    activeZones={focus?.zones ?? []}
+                    onZone={toggleZoneFocus}
+                  />
                 )}
                 {tab === "tells" && (
                   <TellsPanel
                     tm={tm} team={team} map={map} mapName={mapName!} ctx={ctx} demo={demo}
-                    onFocus={setFocus}
+                    focus={focus}
+                    onFocus={toggleFocus}
                     onReplay={(id, title) => setActiveReplay({ id, title })}
                   />
                 )}
                 {tab === "predict" && (
-                  <PredictPanel team={team} tm={tm} map={map} mapName={mapName!} ctx={ctx} onFocus={setFocus} onMap={setMapName} />
+                  <PredictPanel team={team} tm={tm} map={map} mapName={mapName!} ctx={ctx} onFocus={toggleFocus} onMap={setMapName} />
                 )}
               </div>
             </div>
@@ -522,6 +767,7 @@ export default function Home() {
           map={map}
           clips={activeReplayClips}
           title={activeReplay.title}
+          initialT={activeReplay.initialT}
           demoNote={demo ? "Synthetic demo preview · judge login unlocks real match replays" : undefined}
           onClose={() => setActiveReplay(null)}
         />

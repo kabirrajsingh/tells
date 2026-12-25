@@ -1,5 +1,7 @@
 "use client";
 
+import { useEffect, useMemo, useState } from "react";
+import Link from "next/link";
 import { agentTitle, fillText, mapTitle, type NameCtx, pct, playerName, sideWord } from "@/lib/format";
 import { KILL_COLOUR, WINDOW_COLOURS } from "@/lib/style";
 import type { Card, DecodedMap, Evidence, Habit, IndexDoc, PlacementRow, Side, TeamDoc, TeamMap } from "@/lib/types";
@@ -7,15 +9,23 @@ import type { Card, DecodedMap, Evidence, Habit, IndexDoc, PlacementRow, Side, T
 /** k of n with a proportion bar. The count is always printed: no stat without its sample size. */
 export function KBar({ k, n, label, onClick, active }: { k: number; n: number; label?: React.ReactNode; onClick?: () => void; active?: boolean }) {
   const p = n ? k / n : 0;
-  return (
-    <div className={`kbar${onClick ? " clickable" : ""}${active ? " active" : ""}`} onClick={onClick}>
+  const body = (
+    <>
       {label && <div className="kbar-label">{label}</div>}
       <div className="kbar-row">
         <div className="kbar-track"><div className="kbar-fill" style={{ width: `${Math.max(p * 100, 1.5)}%` }} /></div>
         <div className="kbar-num">{k}/{n} <span>{pct(k, n)}</span></div>
       </div>
-    </div>
+    </>
   );
+  if (onClick) {
+    return (
+      <button type="button" className={`kbar clickable${active ? " active" : ""}`} onClick={onClick} aria-pressed={active}>
+        {body}
+      </button>
+    );
+  }
+  return <div className={`kbar${active ? " active" : ""}`}>{body}</div>;
 }
 
 const CARD_LABEL: Record<Card["type"], string> = {
@@ -29,6 +39,25 @@ const CARD_LABEL: Record<Card["type"], string> = {
   self_scout: "Self-scout",
 };
 
+type CardGroup = "all" | "placeable" | "antistrat" | "tell" | "operator" | "pi";
+
+const CARD_GROUP_LABEL: Record<CardGroup, string> = {
+  all: "All",
+  placeable: "Placeable",
+  antistrat: "Anti-strat",
+  tell: "Tell",
+  operator: "Operator",
+  pi: "PI / Self-scout",
+};
+
+const CARD_GROUP_ORDER: Exclude<CardGroup, "all">[] = ["placeable", "antistrat", "tell", "operator", "pi"];
+
+function cardGroupOf(type: Card["type"]): Exclude<CardGroup, "all"> {
+  if (type === "op_setup" || type === "op_ownership" || type === "op_duel") return "operator";
+  if (type === "predictability" || type === "self_scout") return "pi";
+  return type;
+}
+
 export function Cards({
   cards, team, mapName, ctx, demo, onPick, onReplay,
 }: {
@@ -40,12 +69,60 @@ export function Cards({
   onPick: (c: Card) => void;
   onReplay?: (replayId: string, title: string) => void;
 }) {
+  const [group, setGroup] = useState<CardGroup>("all");
+
+  const counts = useMemo(() => {
+    const c: Record<Exclude<CardGroup, "all">, number> = {
+      placeable: 0,
+      antistrat: 0,
+      tell: 0,
+      operator: 0,
+      pi: 0,
+    };
+    for (const card of cards) c[cardGroupOf(card.type)] += 1;
+    return c;
+  }, [cards]);
+
+  const presentGroups = CARD_GROUP_ORDER.filter((g) => counts[g] > 0);
+  const activeGroup: CardGroup = group === "all" || counts[group] > 0 ? group : "all";
+
+  useEffect(() => {
+    if (group !== "all" && counts[group] === 0) setGroup("all");
+  }, [group, counts]);
+
   if (!cards.length) return <p className="muted">Not enough rounds on this side for a confident card. Try “Both” or another map.</p>;
+
+  const shown = activeGroup === "all" ? cards : cards.filter((c) => cardGroupOf(c.type) === activeGroup);
+
   return (
-    <div className="card-list">
-      {cards.slice(0, 16).map((c, i) => (
+    <>
+      {presentGroups.length >= 2 && (
+        <div className="card-filters" role="group" aria-label="Filter insight cards by category">
+          <button
+            type="button"
+            className={activeGroup === "all" ? "chip on" : "chip"}
+            aria-pressed={activeGroup === "all"}
+            onClick={() => setGroup("all")}
+          >
+            {CARD_GROUP_LABEL.all} <small>{cards.length}</small>
+          </button>
+          {presentGroups.map((g) => (
+            <button
+              type="button"
+              key={g}
+              className={activeGroup === g ? "chip on" : "chip"}
+              aria-pressed={activeGroup === g}
+              onClick={() => setGroup(g)}
+            >
+              {CARD_GROUP_LABEL[g]} <small>{counts[g]}</small>
+            </button>
+          ))}
+        </div>
+      )}
+      <div className="card-list">
+        {shown.slice(0, 16).map((c, i) => (
         <div key={i} className={`card t-${c.type}`}>
-          <button className="card-body-btn" onClick={() => onPick(c)}>
+          <button type="button" className="card-body-btn" onClick={() => onPick(c)}>
             <div className="card-head">
               <span className="card-type">{CARD_LABEL[c.type]}</span>
               <span className="card-side">{sideWord(c.side)}</span>
@@ -67,6 +144,7 @@ export function Cards({
                 demo ? (
                   <>
                     <button
+                      type="button"
                       className="replay-btn"
                       onClick={() => onReplay(c.replayId!, fillText(c.text, team, mapName, ctx))}
                     >
@@ -76,6 +154,7 @@ export function Cards({
                   </>
                 ) : (
                   <button
+                    type="button"
                     className="replay-btn"
                     onClick={() => onReplay(c.replayId!, fillText(c.text, team, mapName, ctx))}
                   >
@@ -87,27 +166,65 @@ export function Cards({
           )}
         </div>
       ))}
-    </div>
+      </div>
+    </>
   );
 }
 
-export function UtilityPanel({ index, placements, map, evidence, onZone }: { index: IndexDoc; placements: PlacementRow[]; map: DecodedMap; evidence: Evidence | null; onZone: (z: number) => void }) {
-  const rounds = new Set(placements.map((p) => p[11]));
-  const byZone = new Map<number, Set<number>>();
+export function UtilityPanel({
+  index, placements, map, evidence, activeZones, onZone,
+}: {
+  index: IndexDoc;
+  placements: PlacementRow[];
+  map: DecodedMap;
+  evidence: Evidence | null;
+  activeZones?: number[];
+  onZone: (z: number) => void;
+}) {
+  const overallRounds = new Map<number, number>();
+  const byZone = new Map<number, Map<number, number>>();
   for (const p of placements) {
-    if (!byZone.has(p[8])) byZone.set(p[8], new Set());
-    byZone.get(p[8])!.add(p[11]);
+    overallRounds.set(p[11], p[12]);
+    let zm = byZone.get(p[8]);
+    if (!zm) {
+      zm = new Map<number, number>();
+      byZone.set(p[8], zm);
+    }
+    zm.set(p[11], p[12]);
   }
+  const overallWins = [...overallRounds.values()].filter((w) => w === 1).length;
   const zones = [...byZone.entries()].sort((a, b) => b[1].size - a[1].size).slice(0, 8);
-  const n = evidence?.rounds ?? rounds.size;
+  const n = evidence?.rounds ?? overallRounds.size;
   const byAb = index.placeables.map((pl, i) => ({ pl, k: placements.filter((p) => p[0] === i).length }));
   return (
     <div>
       <h4>Where it lands <small>rounds with ≥1 landing in the zone</small></h4>
+      {overallRounds.size > 0 && (
+        <p className="muted" style={{ fontSize: 12, margin: "-2px 0 8px", fontVariantNumeric: "tabular-nums" }}>
+          Filtered sample: {pct(overallWins, overallRounds.size)} WR ({overallWins}/{overallRounds.size} rounds)
+        </p>
+      )}
       {zones.length === 0 && <p className="muted">No utility for this filter.</p>}
-      {zones.map(([z, rs]) => (
-        <KBar key={z} k={rs.size} n={n} label={map.zones[z]?.name ?? `Zone ${z}`} onClick={() => onZone(z)} />
-      ))}
+      {zones.map(([z, rs]) => {
+        const zWins = [...rs.values()].filter((w) => w === 1).length;
+        return (
+          <KBar
+            key={z}
+            k={rs.size}
+            n={n}
+            active={activeZones?.includes(z)}
+            label={
+              <>
+                {map.zones[z]?.name ?? `Zone ${z}`}
+                {rs.size >= 3 && (
+                  <span className="zone-wr">{pct(zWins, rs.size)} WR ({zWins}/{rs.size})</span>
+                )}
+              </>
+            }
+            onClick={() => onZone(z)}
+          />
+        );
+      })}
       <h4>By ability</h4>
       <ul className="plain">
         {byAb.filter((a) => a.k).map(({ pl, k }) => (
@@ -119,13 +236,23 @@ export function UtilityPanel({ index, placements, map, evidence, onZone }: { ind
       </ul>
       <p className="fine">
         Placeables use aim-ray marching (trapwires capped at 8 m, floor items capped at 8–10 m); thrown utility uses a
-        5-fold CV ridge throw model fitted to damage ground truth. See <a href="method">How it works</a>.
+        5-fold CV ridge throw model fitted to damage ground truth. See <Link href="/method">How it works</Link>.
       </p>
     </div>
   );
 }
 
-export function OperatorPanel({ tm, team, map, side, ctx }: { tm: TeamMap; team: TeamDoc; map: DecodedMap; side: Side; ctx: NameCtx }) {
+export function OperatorPanel({
+  tm, team, map, side, ctx, activeZones, onZone,
+}: {
+  tm: TeamMap;
+  team: TeamDoc;
+  map: DecodedMap;
+  side: Side;
+  ctx: NameCtx;
+  activeZones?: number[];
+  onZone?: (z: number) => void;
+}) {
   const op = tm.op.sides[side];
   if (!op) return <p className="muted">No {sideWord(side).toLowerCase()} rounds on this map.</p>;
   const buys = ["full", "half", "eco"].filter((b) => op.byBuy[b]);
@@ -153,7 +280,14 @@ export function OperatorPanel({ tm, team, map, side, ctx }: { tm: TeamMap; team:
             {w.window} · seen in {w.rounds} rounds · aggressive {pct(w.aggressive, w.rounds)}
           </div>
           {w.zones.slice(0, 3).map((z) => (
-            <KBar key={z.zone} k={z.k} n={w.rounds} label={map.zones[z.zone]?.name} />
+            <KBar
+              key={z.zone}
+              k={z.k}
+              n={w.rounds}
+              label={map.zones[z.zone]?.name}
+              active={activeZones?.includes(z.zone)}
+              onClick={onZone ? () => onZone(z.zone) : undefined}
+            />
           ))}
         </div>
       ))}
@@ -169,7 +303,7 @@ export function OperatorPanel({ tm, team, map, side, ctx }: { tm: TeamMap; team:
 }
 
 export function TellsPanel({
-  tm, team, map, mapName, ctx, demo, onFocus, onReplay,
+  tm, team, map, mapName, ctx, demo, focus, onFocus, onReplay,
 }: {
   tm: TeamMap;
   team: TeamDoc;
@@ -177,6 +311,7 @@ export function TellsPanel({
   mapName: string;
   ctx: NameCtx;
   demo: boolean;
+  focus?: { zones: number[]; site: number | null } | null;
   onFocus: (f: { zones: number[]; site: number | null }) => void;
   onReplay?: (replayId: string, title: string) => void;
 }) {
@@ -185,26 +320,41 @@ export function TellsPanel({
   return (
     <div>
       <h4>Where they hit <small>{t.rounds ?? 0} attack rounds</small></h4>
-      {plants.map(([s, k]) => (
-        <KBar key={s} k={k} n={t.rounds ?? 0} label={s === "No plant" ? s : `${s} Site`}
-          onClick={() => onFocus({ zones: [], site: map.sites.findIndex((x) => x.name === s) })} />
-      ))}
+      {plants.map(([s, k]) => {
+        const siteIdx = map.sites.findIndex((x) => x.name === s);
+        const active = siteIdx >= 0 && focus?.site === siteIdx && focus.zones.length === 0;
+        return (
+          <KBar
+            key={s}
+            k={k}
+            n={t.rounds ?? 0}
+            label={s === "No plant" ? s : `${s} Site`}
+            active={active}
+            onClick={() => onFocus({ zones: [], site: siteIdx })}
+          />
+        );
+      })}
       <h4>Tells <small>early cue (first 15 s) → plant site</small></h4>
       {!t.tells?.length && <p className="muted">No cue clears the bar here (n ≥ 6, ≥ 60%, and 1.25× the usual rate).</p>}
       {t.tells?.map((tl, i) => (
         <div key={i} className="tell-item">
-          <KBar k={tl.k} n={tl.n} label={fillText(tl.text, team, mapName, ctx)}
-            onClick={() => onFocus({ zones: [tl.zone], site: tl.site })} />
+          <KBar
+            k={tl.k}
+            n={tl.n}
+            label={fillText(tl.text, team, mapName, ctx)}
+            active={Boolean(focus?.zones.includes(tl.zone) && focus.site === tl.site)}
+            onClick={() => onFocus({ zones: [tl.zone], site: tl.site })}
+          />
           {tl.replayId && onReplay && (
             demo ? (
               <div className="tell-replay-row">
-                <button className="replay-btn" onClick={() => onReplay(tl.replayId!, fillText(tl.text, team, mapName, ctx))}>
+                <button type="button" className="replay-btn" onClick={() => onReplay(tl.replayId!, fillText(tl.text, team, mapName, ctx))}>
                   Watch 2D demo replay
                 </button>
                 <span className="replay-note">synthetic preview</span>
               </div>
             ) : (
-              <button className="replay-btn" onClick={() => onReplay(tl.replayId!, fillText(tl.text, team, mapName, ctx))}>
+              <button type="button" className="replay-btn" onClick={() => onReplay(tl.replayId!, fillText(tl.text, team, mapName, ctx))}>
                 Watch 2D replay
               </button>
             )
@@ -275,7 +425,11 @@ export function PredictPanel({ team, tm, map, mapName, ctx, onFocus, onMap }: { 
             .sort((a, b) => b[1].evidence.all.rounds - a[1].evidence.all.rounds)
             .map(([m, d]) => (
               <tr key={m} className={m === mapName ? "on" : ""} onClick={() => onMap(m)}>
-                <td>{mapTitle(m)}</td>
+                <td>
+                  <button type="button" className="table-link" onClick={(e) => { e.stopPropagation(); onMap(m); }} aria-current={m === mapName ? "true" : undefined}>
+                    {mapTitle(m)}
+                  </button>
+                </td>
                 <td>{d.pi.defender ? Math.round(d.pi.defender.value * 100) : "–"}</td>
                 <td>{d.pi.attacker ? Math.round(d.pi.attacker.value * 100) : "–"}</td>
                 <td>{d.evidence.all.rounds}</td>

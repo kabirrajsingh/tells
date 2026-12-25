@@ -15,6 +15,8 @@ export interface Mark {
   y2?: number | null;
   ax?: number; // aim-ray origin (cast position)
   ay?: number;
+  arrow?: boolean;
+  dim?: boolean;
   tip?: string;
 }
 
@@ -31,6 +33,7 @@ interface Props {
   marks?: Mark[];
   heat?: Heat | null;
   showRays?: boolean;
+  showPoints?: boolean;
   showZones?: boolean;
   highlightZones?: number[];
   highlightSite?: number | null;
@@ -43,11 +46,12 @@ function edgeColour(v: number): [number, number, number] {
 }
 
 export default function MapCanvas({
-  map, marks = [], heat, showRays = false, showZones = true, highlightZones = [], highlightSite = null, caption,
+  map, marks = [], heat, showRays = false, showPoints = true, showZones = true, highlightZones = [], highlightSite = null, caption,
 }: Props) {
   const wrapRef = useRef<HTMLDivElement>(null);
   const canvasRef = useRef<HTMLCanvasElement>(null);
   const [width, setWidth] = useState(640);
+  const [vh, setVh] = useState(900);
   const [hover, setHover] = useState<{ x: number; y: number; tip: string } | null>(null);
   const [zoom, setZoom] = useState(1);
   const [pan, setPan] = useState<{ x: number; y: number }>({ x: 0, y: 0 });
@@ -57,6 +61,13 @@ export default function MapCanvas({
     setZoom(1);
     setPan({ x: 0, y: 0 });
   }, [map.map]);
+
+  useEffect(() => {
+    const onResize = () => setVh(window.innerHeight);
+    onResize();
+    window.addEventListener("resize", onResize);
+    return () => window.removeEventListener("resize", onResize);
+  }, []);
 
   useEffect(() => {
     const el = wrapRef.current;
@@ -149,16 +160,16 @@ export default function MapCanvas({
     return c;
   }, [heat]);
 
-  const maxH = typeof window !== "undefined" ? Math.max(420, window.innerHeight - 230) : 700;
-  const scale = Math.min(width / map.w, maxH / map.h);
-  const cw = Math.floor(map.w * scale);
-  const ch = Math.floor(map.h * scale);
+  const maxH = Math.max(360, vh - 230);
+  const scale = width > 0 ? Math.min(width / map.w, maxH / map.h) : 1;
+  const cw = Math.max(0, Math.floor(map.w * scale));
+  const ch = Math.max(0, Math.floor(map.h * scale));
   const toX = (x: number) => ((x - map.x0) / map.cell) * scale;
   const toY = (y: number) => (map.h - (y - map.y0) / map.cell) * scale;
 
   useEffect(() => {
     const cv = canvasRef.current;
-    if (!cv) return;
+    if (!cv || cw <= 0 || ch <= 0) return;
     const dpr = window.devicePixelRatio || 1;
     cv.width = cw * dpr;
     cv.height = ch * dpr;
@@ -181,30 +192,75 @@ export default function MapCanvas({
       ctx.drawImage(heatLayer, 0, 0, cw, ch);
     }
 
+    const rInv = Math.pow(zoom, 0.35);
+    const orderedMarks = marks.some((m) => m.dim)
+      ? [...marks.filter((m) => m.dim), ...marks.filter((m) => !m.dim)]
+      : marks;
+
     if (showRays) {
       ctx.lineWidth = 1 / Math.sqrt(zoom);
-      for (const m of marks) {
+      for (const m of orderedMarks) {
         if (m.ax === undefined || m.ay === undefined) continue;
+        const ox = toX(m.ax);
+        const oy = toY(m.ay);
+        ctx.globalAlpha = m.dim ? 0.22 : 1;
         ctx.strokeStyle = m.color + "55";
         ctx.beginPath();
-        ctx.moveTo(toX(m.ax), toY(m.ay));
+        ctx.moveTo(ox, oy);
         ctx.lineTo(toX(m.x), toY(m.y));
         ctx.stroke();
+        ctx.fillStyle = m.color;
+        ctx.beginPath();
+        ctx.arc(ox, oy, 2.2 / rInv, 0, Math.PI * 2);
+        ctx.fill();
       }
+      ctx.globalAlpha = 1;
     }
-    const rInv = Math.pow(zoom, 0.35);
-    for (const m of marks) {
+
+    for (const m of orderedMarks) {
       const x = toX(m.x);
       const y = toY(m.y);
       const r = (m.r ?? 3.5) / rInv;
+      ctx.globalAlpha = m.dim ? 0.22 : 1;
       if (m.x2 != null && m.y2 != null) {
-        ctx.strokeStyle = m.color;
-        ctx.lineWidth = 2 / rInv;
-        ctx.beginPath();
-        ctx.moveTo(x, y);
-        ctx.lineTo(toX(m.x2), toY(m.y2));
-        ctx.stroke();
+        const tx = toX(m.x2);
+        const ty = toY(m.y2);
+        if (m.arrow) {
+          const dx = tx - x;
+          const dy = ty - y;
+          const dist = Math.hypot(dx, dy);
+          const pad = 16 / rInv;
+          if (dist > pad + 2 / rInv) {
+            const ux = dx / dist;
+            const uy = dy / dist;
+            const ex = tx - ux * pad;
+            const ey = ty - uy * pad;
+            ctx.strokeStyle = m.color;
+            ctx.lineWidth = (m.dim ? 1.8 : 2.4) / rInv;
+            ctx.beginPath();
+            ctx.moveTo(x, y);
+            ctx.lineTo(ex, ey);
+            ctx.stroke();
+            const headLen = 8 / rInv;
+            const headW = 4.5 / rInv;
+            ctx.fillStyle = m.color;
+            ctx.beginPath();
+            ctx.moveTo(ex, ey);
+            ctx.lineTo(ex - ux * headLen - uy * headW, ey - uy * headLen + ux * headW);
+            ctx.lineTo(ex - ux * headLen + uy * headW, ey - uy * headLen - ux * headW);
+            ctx.closePath();
+            ctx.fill();
+          }
+        } else {
+          ctx.strokeStyle = m.color;
+          ctx.lineWidth = 2 / rInv;
+          ctx.beginPath();
+          ctx.moveTo(x, y);
+          ctx.lineTo(tx, ty);
+          ctx.stroke();
+        }
       }
+      if (!showPoints && !m.arrow) continue;
       ctx.fillStyle = m.color;
       ctx.strokeStyle = "#0d1117";
       ctx.lineWidth = 1.4 / rInv;
@@ -233,16 +289,23 @@ export default function MapCanvas({
       ctx.stroke();
       ctx.fill();
     }
+    ctx.globalAlpha = 1;
 
     ctx.textAlign = "center";
     ctx.textBaseline = "middle";
+    ctx.lineJoin = "round";
+    ctx.strokeStyle = "rgba(11,15,20,0.88)";
+    ctx.lineWidth = 3 / rInv;
     if (showZones) {
       const fz = Math.max(7, 10 / Math.pow(zoom, 0.3));
       ctx.font = `500 ${fz}px ui-sans-serif, system-ui, sans-serif`;
       for (const z of map.zones) {
         if (map.sites.some((s) => Math.hypot(s.x - z.x, s.y - z.y) < 50) || z.name.endsWith("Spawn")) continue;
-        ctx.fillStyle = highlightZones.includes(z.id) ? "#cfe3ff" : "rgba(215,225,238,0.68)";
-        ctx.fillText(z.name, toX(z.x), toY(z.y));
+        const zx = toX(z.x);
+        const zy = toY(z.y);
+        ctx.strokeText(z.name, zx, zy);
+        ctx.fillStyle = highlightZones.includes(z.id) ? "#cfe3ff" : "rgba(215,225,238,0.78)";
+        ctx.fillText(z.name, zx, zy);
       }
     }
     map.sites.forEach((s, i) => {
@@ -259,15 +322,26 @@ export default function MapCanvas({
       ctx.font = `700 ${11 / rInv}px ui-sans-serif, system-ui, sans-serif`;
       ctx.fillText(s.name.charAt(0), x, y + 0.5);
       ctx.font = `600 ${11 / rInv}px ui-sans-serif, system-ui, sans-serif`;
+      ctx.strokeStyle = "rgba(11,15,20,0.88)";
+      ctx.lineWidth = 3 / rInv;
+      ctx.strokeText(`${s.name} Site`, x, y + 23 / rInv);
       ctx.fillText(`${s.name} Site`, x, y + 23 / rInv);
     });
     ctx.font = `600 ${10 / rInv}px ui-sans-serif, system-ui, sans-serif`;
+    ctx.strokeStyle = "rgba(11,15,20,0.88)";
+    ctx.lineWidth = 3 / rInv;
     const clampX = (x: number) => Math.min(Math.max(x, 48), cw - 48);
     const clampY = (y: number) => Math.min(Math.max(y, 10), ch - 10);
+    const atkX = clampX(toX(map.spawns.attacker[0]));
+    const atkY = clampY(toY(map.spawns.attacker[1]));
+    ctx.strokeText("ATTACKER SPAWN", atkX, atkY);
     ctx.fillStyle = "#e9a07a";
-    ctx.fillText("ATTACKER SPAWN", clampX(toX(map.spawns.attacker[0])), clampY(toY(map.spawns.attacker[1])));
+    ctx.fillText("ATTACKER SPAWN", atkX, atkY);
+    const defX = clampX(toX(map.spawns.defender[0]));
+    const defY = clampY(toY(map.spawns.defender[1]));
+    ctx.strokeText("DEFENDER SPAWN", defX, defY);
     ctx.fillStyle = "#8fbaf0";
-    ctx.fillText("DEFENDER SPAWN", clampX(toX(map.spawns.defender[0])), clampY(toY(map.spawns.defender[1])));
+    ctx.fillText("DEFENDER SPAWN", defX, defY);
     ctx.restore();
 
     // fixed-position scale bar
@@ -284,6 +358,27 @@ export default function MapCanvas({
     ctx.fillText("10 m", 16 + px10, ch - 14);
   });
 
+  function clampPan(px: number, py: number, z: number): { x: number; y: number } {
+    if (z <= 1.001) return { x: 0, y: 0 };
+    const maxPanX = cw * (z - 1) * 0.55;
+    const maxPanY = ch * (z - 1) * 0.55;
+    return {
+      x: Math.max(-maxPanX, Math.min(maxPanX, px)),
+      y: Math.max(-maxPanY, Math.min(maxPanY, py)),
+    };
+  }
+
+  function applyZoom(nextRaw: number) {
+    const next = Math.max(1, Math.min(3.5, nextRaw));
+    setZoom(next);
+    setPan((p) => clampPan(p.x, p.y, next));
+  }
+
+  function resetView() {
+    setZoom(1);
+    setPan({ x: 0, y: 0 });
+  }
+
   function screenToWorld(mx: number, my: number): [number, number] {
     const ux = (mx - cw / 2 - pan.x) / zoom + cw / 2;
     const uy = (my - ch / 2 - pan.y) / zoom + ch / 2;
@@ -294,11 +389,7 @@ export default function MapCanvas({
     if (!e.ctrlKey && !e.metaKey && zoom === 1) return;
     e.preventDefault();
     const factor = e.deltaY < 0 ? 1.18 : 1 / 1.18;
-    setZoom((z) => {
-      const next = Math.max(1, Math.min(3.5, z * factor));
-      if (next === 1) setPan({ x: 0, y: 0 });
-      return next;
-    });
+    applyZoom(zoom * factor);
   }
 
   function onDown(e: React.PointerEvent<HTMLCanvasElement>) {
@@ -309,10 +400,13 @@ export default function MapCanvas({
 
   function onMove(e: React.PointerEvent<HTMLCanvasElement>) {
     if (dragRef.current) {
-      setPan({
-        x: dragRef.current.px + (e.clientX - dragRef.current.x),
-        y: dragRef.current.py + (e.clientY - dragRef.current.y),
-      });
+      setPan(
+        clampPan(
+          dragRef.current.px + (e.clientX - dragRef.current.x),
+          dragRef.current.py + (e.clientY - dragRef.current.y),
+          zoom,
+        ),
+      );
       setHover(null);
       return;
     }
@@ -323,9 +417,11 @@ export default function MapCanvas({
     let best: Mark | null = null;
     let bd = 10 / zoom;
     for (const m of marks) {
-      if (!m.tip) continue;
+      if (!m.tip || (!showPoints && !m.arrow)) continue;
       const d = Math.hypot(toX(m.x) - wx, toY(m.y) - wy);
-      if (d < bd) {
+      if (d >= 10 / zoom) continue;
+      const replaces = !best || (Boolean(best.dim) && !m.dim) || (Boolean(best.dim) === Boolean(m.dim) && d < bd);
+      if (replaces) {
         bd = d;
         best = m;
       }
@@ -344,6 +440,7 @@ export default function MapCanvas({
           ref={canvasRef}
           style={{ cursor: zoom > 1 ? "grab" : "default" }}
           onWheel={onWheel}
+          onDoubleClick={() => { if (zoom > 1.01) resetView(); }}
           onPointerDown={onDown}
           onPointerMove={onMove}
           onPointerUp={onUp}
@@ -353,12 +450,23 @@ export default function MapCanvas({
           aria-label={`Map ${map.map} drawn from player positions, with overlays`}
         />
         <div className="map-zoom no-print">
-          <button onClick={() => setZoom((z) => Math.min(3.5, z * 1.25))} title="Zoom in">+</button>
-          <button onClick={() => setZoom((z) => { const n = Math.max(1, z / 1.25); if (n === 1) setPan({ x: 0, y: 0 }); return n; })} title="Zoom out">−</button>
-          {zoom > 1.01 && <button onClick={() => { setZoom(1); setPan({ x: 0, y: 0 }); }} title="Reset view">1×</button>}
+          <button type="button" onClick={() => applyZoom(zoom * 1.25)} title="Zoom in" aria-label="Zoom in">+</button>
+          <button type="button" onClick={() => applyZoom(zoom / 1.25)} title="Zoom out" aria-label="Zoom out">−</button>
+          {zoom > 1.01 && (
+            <button type="button" onClick={resetView} title="Reset view" aria-label={`Reset zoom from ${zoom.toFixed(1)}x to 1x`}>
+              {zoom.toFixed(1)}×
+            </button>
+          )}
         </div>
         {hover && (
-          <div className="tooltip" style={{ left: hover.x + 14, top: hover.y + 10 }}>
+          <div
+            className="tooltip"
+            style={{
+              left: hover.x > cw - 240 ? Math.max(8, hover.x - 14) : hover.x + 14,
+              top: hover.y > ch - 84 ? Math.max(8, hover.y - 10) : hover.y + 10,
+              transform: `${hover.x > cw - 240 ? "translateX(-100%)" : "translateX(0)"} ${hover.y > ch - 84 ? "translateY(-100%)" : "translateY(0)"}`,
+            }}
+          >
             {hover.tip.split("\n").map((l, i) => (
               <div key={i} className={i === 0 ? "tt-head" : undefined}>{l}</div>
             ))}

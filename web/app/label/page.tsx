@@ -13,29 +13,49 @@ export default function LabelPage() {
   const [siteNames, setSiteNames] = useState<Record<string, string>>({});
   const [zoneNames, setZoneNames] = useState<Record<string, string>>({});
   const [selected, setSelected] = useState<{ kind: "zone" | "site"; id: number } | null>(null);
+  const [error, setError] = useState<string | null>(null);
   const canvasRef = useRef<HTMLCanvasElement>(null);
 
   useEffect(() => {
-    loadIndex().then((ix) => {
-      setIndex(ix);
-      if (ix.maps.length && !ix.maps.some((m) => m.name === mapName)) {
-        setMapName(ix.maps[0].name);
-      }
-    });
+    let cancelled = false;
+    loadIndex()
+      .then((ix) => {
+        if (cancelled) return;
+        setIndex(ix);
+        if (ix.maps.length && !ix.maps.some((m) => m.name === mapName)) {
+          setMapName(ix.maps[0].name);
+        }
+      })
+      .catch(() => {
+        if (!cancelled) setError("Could not load map index. Run the pipeline to generate web/public/data.");
+      });
+    return () => {
+      cancelled = true;
+    };
   }, []);
 
   useEffect(() => {
     if (!mapName) return;
-    loadMap(mapName).then((m) => {
-      setMap(m);
-      const sn: Record<string, string> = {};
-      m.sites.forEach((s) => { sn[s.name] = s.name; });
-      setSiteNames(sn);
-      const zn: Record<string, string> = {};
-      m.zones.forEach((z) => { zn[String(z.id)] = z.name; });
-      setZoneNames(zn);
-      setSelected(null);
-    });
+    let cancelled = false;
+    setError(null);
+    loadMap(mapName)
+      .then((m) => {
+        if (cancelled) return;
+        setMap(m);
+        const sn: Record<string, string> = {};
+        m.sites.forEach((s) => { sn[s.name] = s.name; });
+        setSiteNames(sn);
+        const zn: Record<string, string> = {};
+        m.zones.forEach((z) => { zn[String(z.id)] = z.name; });
+        setZoneNames(zn);
+        setSelected(null);
+      })
+      .catch(() => {
+        if (!cancelled) setError(`Could not load map geometry for ${mapTitle(mapName)}.`);
+      });
+    return () => {
+      cancelled = true;
+    };
   }, [mapName]);
 
   const base = useMemo(() => {
@@ -142,18 +162,20 @@ export default function LabelPage() {
         VALORANT callouts (e.g. A Site, A Main, B Garage, Mid Courtyard), then download <code>&lt;map&gt;.json</code>.
       </p>
 
-      <div style={{ display: "flex", gap: 12, alignItems: "center", margin: "14px 0" }}>
-        <select value={mapName} onChange={(e) => setMapName(e.target.value)} style={{ width: 200 }}>
+      {error && <div className="error-banner" role="alert">{error}</div>}
+
+      <div style={{ display: "flex", flexWrap: "wrap", gap: 12, alignItems: "center", margin: "14px 0" }}>
+        <select aria-label="Select map to label" value={mapName} onChange={(e) => setMapName(e.target.value)} style={{ width: 200 }}>
           {(index?.maps ?? []).map((m) => (
             <option key={m.name} value={m.name}>{mapTitle(m.name)} ({m.games} games)</option>
           ))}
         </select>
-        <button className="btn primary" onClick={downloadJSON}>Download {mapName}.json</button>
+        <button type="button" className="btn primary" disabled={!map} onClick={downloadJSON}>Download {mapName}.json</button>
       </div>
 
-      <div style={{ display: "grid", gridTemplateColumns: "680px 1fr", gap: 20, alignItems: "start" }}>
-        <div className="diagram" style={{ padding: 0, overflow: "hidden" }}>
-          <canvas ref={canvasRef} onClick={onCanvasClick} style={{ cursor: "pointer", display: "block" }} />
+      <div className="label-grid">
+        <div className="diagram" style={{ padding: 0, overflow: "hidden", margin: 0 }}>
+          <canvas ref={canvasRef} onClick={onCanvasClick} role="img" aria-label={`Interactive callout map for ${mapTitle(mapName)}. Click a zone to rename it.`} style={{ cursor: "pointer", display: "block" }} />
         </div>
         <div className="panel" style={{ maxHeight: 680, overflowY: "auto" }}>
           <h4>Sites</h4>

@@ -4,17 +4,23 @@
 
 *Cloud9 × JetBrains "Sky's The Limit" 2026 · Category 1: VALORANT / Game Changers scouting.*
 
+**[Live Preview (Judge Login)](https://tells-c9.pages.dev/)** · **[2:37 Demo Video](https://youtu.be/XMIl3wAKX8c)** · **[AI Workflow Bonus (`AI_SHOWCASE.md`)](AI_SHOWCASE.md)** · **[Qodana Report: 0/0/0](docs/img/qodana-report.png)** · **[MIT License](LICENSE)**
+
 ![Utility placement view (demo names)](docs/img/utility.png)
+
+![Synthetic 2D demo replay preview (?demo=1)](docs/img/replay-demo.png)
+*Synthetic 2D Tell Round Replay preview (`?demo=1`, zero raw GRID data; real match replays stay behind the judge login).*
 
 ## What a coach gets
 
 | View | What it answers |
 |---|---|
-| **Utility placement (8 Sentinel + 7 Thrown)** | Where do Cypher *Trapwire* & *Spycam*, Killjoy *Alarm bot*, *Turret* & *Nanoswarm*, Vyse *Shear* & *Razorvine*, and Chamber *Trademark* land — plus 7 damage-validated thrown/stall abilities (*Snake Bite, Incendiary, Hot Hands, Paint Shells, FRAG/ment, Mosh Pit, Shock Bolt*)? Filter by **category, agent, ability, side, patch, composition, player, and round time**, with smooth **map zoom & pan**. |
+| **Utility placement (8 Sentinel + 7 Thrown)** | Where do Cypher *Trapwire* & *Spycam*, Killjoy *Alarm bot*, *Turret* & *Nanoswarm*, Vyse *Shear* & *Razorvine*, and Chamber *Trademark* land — plus 7 damage-validated thrown/stall abilities (*Snake Bite, Incendiary, Hot Hands, Paint Shells, FRAG/ment, Mosh Pit, Shock Bolt*)? Filter by **category, agent, ability, side, patch, composition, player, round time, and round outcome (All / Won / Lost)**, with a **per-zone win-rate overlay**, aggregate-only heatmap toggle, and smooth **map zoom & pan**. |
 | **Operator profile** | Buy share by team buy (eco/half/full), holders, 0–20 s vs 20–40 s first sightings, aggressive vs passive split, opening duels, and kill map. |
-| **Tells & 2D Round Replay** | Early cues that predict the plant site (*"Cloud9 GC's Omen uses dark cover from C Door in the first 15 s → C Site 93% (13/14; usually 41%) — Held 88% later (7/8)"*), with Wilson lower-bound ranking, chronological backtest chips, **event-based 2D replay clips** behind the judge login, and a **synthetic 2D demo preview** in `?demo=1` (zero raw GRID data). |
+| **Tells & 2D Round Replay** | Early cues that predict the plant site (*"Cloud9 GC's Omen uses dark cover from C Door in the first 15 s → C Site 93% (13/14; usually 41%) — Held 88% later (7/8)"*), with Wilson lower-bound ranking, chronological backtest chips, **1-click Tell cue/plant replay jumps**, **event-based 2D replay clips** behind the judge login, and a **synthetic 2D demo preview** in `?demo=1` (zero raw GRID data). |
 | **Predictability / Self-scout** | The **Predictability Index** (0–100, Miller–Madow entropy) per map and side with percentiles across all team-map profiles. Empirical check: least-predictable attacking quartiles win **55.5%** vs **50.8%** for the most predictable (**+4.7 pp**). |
-| **Match Prep Dossier (PDF / Print)** | Full opponent map-pool table (rounds, ATK/DEF win rates, PI scores) + top 3 highest-evidence cards per map (including **Anti-strat** cards showing attacker win rate hitting vs avoiding a trapped site + top clearing utility), with 1-click **Export Match Prep (PDF / Print)**. |
+| **Match Prep Dossier (PDF / Print / Markdown)** | Full opponent map-pool table with **interactive sorting**, **Core Agents**, ATK/DEF win rates, PI scores, and top 3 highest-evidence cards per map (including **Anti-strat** cards), with 1-click **Export Match Prep (PDF / Print)** and **Copy Markdown Brief**. |
+| **Methodology (`/method`)** | Ray/throw diagrams, held-out error IQR chart, **error-distribution bins**, **all-15 ability geometric plausibility table**, chronological backtest, PI vs win-rate quartiles, and **39-tournament dataset coverage**. |
 | **Callout Labeller (`/label`)** | Dev-only tool to rename auto-generated compass zones on all 12 maps to real VALORANT callouts and export `pipeline/tells/callouts/<map>.json`. |
 
 ## Empirical validation (18,473 held-out ground-truth damage events)
@@ -75,13 +81,21 @@ Stack: Python 3.14, DuckDB, NumPy, PyArrow · Next.js 16, React 19, TypeScript, 
 
 ## Run it
 
+**Works immediately with zero GRID data** (synthetic tests, static build, data-safety gate):
+
+```bash
+make test                                                             # 21 synthetic Python unit tests (no GRID data used)
+make check-data-safety                                                # confirms zero licensed data files are tracked in git
+cd web && npm ci && npm test && npm run typecheck && npm run build    # web tests + strict TS + static export in web/out
+```
+
+**Full data rebuild** (requires local licensed GRID clone *next to* this repo, or `STL_DATA_DIR`):
+
 ```bash
 git clone https://github.com/cloud9esports/stl-hackathon-2026-grid-starter.git ../stl-hackathon-2026-grid-starter
 make setup     # Python venv + npm install
 make data      # ingest → prepare → analyze (260,661 landings, 160 teams, 12 maps)
-make test      # 21 synthetic unit tests (no GRID data used)
-node web/tests/demoReplay.test.mjs  # synthetic 2D demo replay checks (bounds, keys, determinism)
-make dev       # http://localhost:3000   (add ?demo=1 to hide non-Cloud9 names & replays)
+make dev       # http://localhost:3000   (add ?demo=1 to hide non-Cloud9 names & use synthetic 2D replay)
 make web       # static export in web/out
 ```
 
@@ -101,6 +115,6 @@ make web       # static export in web/out
 | **Database tools** (DataGrip engine) | Exploring `data/tells.duckdb` with saved scouting queries | [`pipeline/queries/`](pipeline/queries) |
 | **Junie** | Project guidelines enforcing data licence & evidence rules | [`.junie/guidelines.md`](.junie/guidelines.md) |
 | **JetBrains Air** | Installed locally (`/Applications/Air.app`); workflow log & optional IDE session capture | [AI_SHOWCASE.md](AI_SHOWCASE.md) |
-| **Qodana** | Static analysis in CI + pytest + data-safety gate (**0 Critical, 0 High, 0 Moderate** across 115 inspections) | [`qodana.yaml`](qodana.yaml), [`.github/workflows/qodana.yml`](.github/workflows/qodana.yml), [`docs/img/qodana-report.png`](docs/img/qodana-report.png) |
+| **Qodana** | Static analysis in CI + pytest + data-safety gate (**0 Critical, 0 High, 0 Moderate** across 115 inspections) | [`qodana.yaml`](qodana.yaml), [`.github/workflows/qodana.yml`](.github/workflows/qodana.yml), [`docs/img/qodana-report.png`](docs/img/qodana-report.png), [`docs/img/qodana-ci.png`](docs/img/qodana-ci.png) |
 
 See [AI_SHOWCASE.md](AI_SHOWCASE.md) for the honest session-by-session log.
