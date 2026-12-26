@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useMemo, useRef, useState } from "react";
+import { composeExportBanner } from "@/lib/exportMap";
 import type { DecodedMap } from "@/lib/types";
 
 export type MarkShape = "dot" | "ring" | "cross" | "diamond";
@@ -38,6 +39,7 @@ interface Props {
   highlightZones?: number[];
   highlightSite?: number | null;
   caption?: React.ReactNode;
+  exportMeta?: { filename: string; title: string; subtitle: string };
 }
 
 function edgeColour(v: number): [number, number, number] {
@@ -46,7 +48,7 @@ function edgeColour(v: number): [number, number, number] {
 }
 
 export default function MapCanvas({
-  map, marks = [], heat, showRays = false, showPoints = true, showZones = true, highlightZones = [], highlightSite = null, caption,
+  map, marks = [], heat, showRays = false, showPoints = true, showZones = true, highlightZones = [], highlightSite = null, caption, exportMeta,
 }: Props) {
   const wrapRef = useRef<HTMLDivElement>(null);
   const canvasRef = useRef<HTMLCanvasElement>(null);
@@ -56,9 +58,25 @@ export default function MapCanvas({
   const [zoom, setZoom] = useState(1);
   const [pan, setPan] = useState<{ x: number; y: number }>({ x: 0, y: 0 });
   const [dragging, setDragging] = useState(false);
+  const [exportState, setExportState] = useState<"idle" | "done" | "error">("idle");
   const dragRef = useRef<{ x: number; y: number; px: number; py: number } | null>(null);
   const zoomRef = useRef(1);
   const applyZoomRef = useRef<(nextRaw: number) => void>(() => {});
+  const exportTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+
+  useEffect(() => {
+    return () => {
+      if (exportTimerRef.current) clearTimeout(exportTimerRef.current);
+    };
+  }, []);
+
+  useEffect(() => {
+    if (exportTimerRef.current) {
+      clearTimeout(exportTimerRef.current);
+      exportTimerRef.current = null;
+    }
+    setExportState("idle");
+  }, [exportMeta?.filename]);
 
   useEffect(() => {
     setZoom(1);
@@ -402,6 +420,57 @@ export default function MapCanvas({
     setDragging(false);
   }
 
+  function handleExportPng() {
+    if (exportTimerRef.current) clearTimeout(exportTimerRef.current);
+    const cv = canvasRef.current;
+    if (!cv || !exportMeta || cw <= 0 || ch <= 0) {
+      setExportState("error");
+      exportTimerRef.current = setTimeout(() => setExportState("idle"), 2000);
+      return;
+    }
+    try {
+      const dpr = Math.max(1, cv.width / cw);
+      const banner = composeExportBanner(exportMeta.title, exportMeta.subtitle);
+      const out = document.createElement("canvas");
+      const barPx = Math.round(banner.barHeight * dpr);
+      out.width = cv.width;
+      out.height = cv.height + barPx;
+      const ctx = out.getContext("2d");
+      if (!ctx) throw new Error("2D context unavailable");
+      ctx.fillStyle = "#0d1117";
+      ctx.fillRect(0, 0, out.width, out.height);
+      const linePx = Math.max(1, Math.round(dpr));
+      ctx.fillStyle = "#1e2733";
+      ctx.fillRect(0, barPx - linePx, out.width, linePx);
+      ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+      const maxTextW = Math.max(60, cw - 76);
+      ctx.textAlign = "left";
+      ctx.textBaseline = "alphabetic";
+      ctx.font = "600 13px system-ui, -apple-system, sans-serif";
+      ctx.fillStyle = "#e6edf3";
+      ctx.fillText(banner.title, 12, 18, maxTextW);
+      ctx.font = "400 11px system-ui, -apple-system, sans-serif";
+      ctx.fillStyle = "#9aa6b6";
+      ctx.fillText(banner.subtitle, 12, 34, maxTextW);
+      ctx.textAlign = "right";
+      ctx.font = "700 11px system-ui, -apple-system, sans-serif";
+      ctx.fillStyle = "#5fd3b8";
+      ctx.fillText("TELLS", cw - 12, 26);
+      ctx.setTransform(1, 0, 0, 1, 0, 0);
+      ctx.drawImage(cv, 0, barPx);
+      const a = document.createElement("a");
+      a.download = exportMeta.filename;
+      a.href = out.toDataURL("image/png");
+      document.body.appendChild(a);
+      a.click();
+      a.remove();
+      setExportState("done");
+    } catch {
+      setExportState("error");
+    }
+    exportTimerRef.current = setTimeout(() => setExportState("idle"), 2000);
+  }
+
   zoomRef.current = zoom;
   applyZoomRef.current = applyZoom;
 
@@ -522,6 +591,26 @@ export default function MapCanvas({
             <button type="button" onClick={resetView} title="Reset view" aria-label={`Reset zoom from ${zoom.toFixed(1)}x to 1x`}>
               {zoom.toFixed(1)}×
             </button>
+          )}
+          {exportMeta && (
+            <>
+              <button
+                type="button"
+                className="map-export-btn"
+                aria-label="Export tactical map as PNG"
+                title="Download labeled map PNG for prep decks"
+                onClick={handleExportPng}
+              >
+                {exportState === "done" ? "✓" : exportState === "error" ? "!" : "PNG"}
+              </button>
+              <span className="sr-only" role="status" aria-live="polite">
+                {exportState === "done"
+                  ? "Exported tactical map PNG."
+                  : exportState === "error"
+                    ? "Could not export map PNG."
+                    : ""}
+              </span>
+            </>
           )}
         </div>
         {heatLayer && heat && (

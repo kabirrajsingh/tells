@@ -1,0 +1,40 @@
+export interface ExportBanner {
+  title: string;
+  subtitle: string;
+  barHeight: number;
+}
+
+const BANNER_TITLE_MAX = 72;
+const BANNER_SUBTITLE_MAX = 96;
+const BANNER_BAR_HEIGHT = 44;
+
+function clampBannerText(raw: string, max: number): string {
+  const clean = raw.replace(/\s+/g, " ").trim();
+  if (clean.length <= max) return clean;
+  return `${clean.slice(0, max - 1).trimEnd()}…`;
+}
+
+export function exportSlug(raw: string): string {
+  const slug = raw
+    .toLowerCase()
+    .replace(/[^a-z0-9]+/g, "-")
+    .replace(/^-+|-+$/g, "");
+  return slug || "tells";
+}
+
+export function buildMapExportFilename(
+  teamLabel: string,
+  mapName: string,
+  tab: string,
+  side: string,
+): string {
+  return `tells-${exportSlug(teamLabel)}-${exportSlug(mapName)}-${exportSlug(tab)}-${exportSlug(side)}.png`;
+}
+
+export function composeExportBanner(title: string, subtitle: string): ExportBanner {
+  return {
+    title: clampBannerText(title, BANNER_TITLE_MAX),
+    subtitle: clampBannerText(subtitle, BANNER_SUBTITLE_MAX),
+    barHeight: BANNER_BAR_HEIGHT,
+  };
+}

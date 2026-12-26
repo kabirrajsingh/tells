@@ -156,20 +156,32 @@ function startStaticServer(rootDir) {
   });
 }
 
-function buildPrivacyGuard(indexDoc) {
+function buildPrivacyGuard(indexDoc, extraPlayerDocs = []) {
   const c9Substrings = ["cloud9", "cloud9 gc"];
-  const rawNames = (indexDoc.teams ?? [])
+  const mapWords = new Set((indexDoc.maps ?? []).map((m) => String(m.name ?? "").toLowerCase()));
+  const agentWords = new Set((indexDoc.placeables ?? []).map((p) => String(p.agent ?? "").toLowerCase()));
+  const isCheckable = (raw) => {
+    const name = String(raw ?? "").trim();
+    if (name.length < 4) return false;
+    const lower = name.toLowerCase();
+    if (SAFE_COMMON_WORDS.has(lower) || mapWords.has(lower) || agentWords.has(lower)) return false;
+    if (c9Substrings.some((c9) => c9.includes(lower))) return false;
+    return true;
+  };
+  const teamNames = (indexDoc.teams ?? [])
     .filter((t) => !t.isC9)
     .map((t) => String(t.name ?? "").trim())
-    .filter((name) => {
-      if (name.length < 4) return false;
-      const lower = name.toLowerCase();
-      if (SAFE_COMMON_WORDS.has(lower)) return false;
-      if (c9Substrings.some((c9) => c9.includes(lower))) return false;
-      return true;
-    });
+    .filter(isCheckable);
+  const playerNames = [];
+  for (const doc of extraPlayerDocs) {
+    if (!doc || doc.isC9) continue;
+    for (const pl of doc.players ?? []) {
+      const n = String(pl?.name ?? "").trim();
+      if (isCheckable(n)) playerNames.push(n);
+    }
+  }
 
-  const uniqueNames = [...new Set(rawNames)];
+  const uniqueNames = [...new Set([...teamNames, ...playerNames])];
   const rules = uniqueNames.map((name) => ({
     len: name.length,
     re: new RegExp(`(?<![\\p{L}\\p{N}])${escapeRegex(name)}(?![\\p{L}\\p{N}])`, "giu"),
@@ -177,6 +189,8 @@ function buildPrivacyGuard(indexDoc) {
 
   return {
     checkedCount: rules.length,
+    teamCount: new Set(teamNames).size,
+    playerCount: new Set(playerNames).size,
     findLeaks(text) {
       if (!text) return { count: 0, lengths: [] };
       const lengths = [];
@@ -320,7 +334,13 @@ class CdpClient {
         reject(new Error(`CDP timeout after ${timeoutMs}ms: ${method}`));
       }, timeoutMs);
       this.pending.set(id, { resolve, reject, timer });
-      this.ws.send(JSON.stringify({ id, method, params }));
+      try {
+        this.ws.send(JSON.stringify({ id, method, params }));
+      } catch (err) {
+        clearTimeout(timer);
+        this.pending.delete(id);
+        reject(err instanceof Error ? err : new Error(String(err)));
+      }
     });
   }
 
@@ -392,7 +412,6 @@ async function main() {
   }
 
   const indexDoc = JSON.parse(fs.readFileSync(indexPath, "utf8"));
-  const privacy = buildPrivacyGuard(indexDoc);
 
   const oppTeams = (indexDoc.teams ?? []).filter((t) => t.c9gcOpponent);
   const defaultTeam =
@@ -423,6 +442,14 @@ async function main() {
     nonC9Others[0] ??
     null;
   const prepCmpId = prepCompareTeam?.id ?? "";
+  const prepCompareDocPath = prepCmpId
+    ? path.join(OUT_DIR, "data", "teams", `${prepCmpId}.json`)
+    : "";
+  const prepCompareDoc =
+    prepCompareDocPath && fs.existsSync(prepCompareDocPath)
+      ? JSON.parse(fs.readFileSync(prepCompareDocPath, "utf8"))
+      : null;
+  const privacy = buildPrivacyGuard(indexDoc, [defaultTeamDoc, prepCompareDoc]);
 
   let chromePath;
   try {
@@ -448,6 +475,18 @@ async function main() {
     failures += 1;
     console.error(`[FAIL] ${label}${detail ? ` — ${detail}` : ""}`);
   };
+
+  const onSignal = (sig) => {
+    Promise.resolve(stopChrome(chromeProc))
+      .then(() => {
+        server?.closeAllConnections?.();
+        server?.close();
+      })
+      .then(() => removeTempDir(userDataDir))
+      .finally(() => process.exit(sig === "SIGINT" ? 130 : 143));
+  };
+  process.once("SIGINT", () => onSignal("SIGINT"));
+  process.once("SIGTERM", () => onSignal("SIGTERM"));
 
   try {
     const started = await startStaticServer(OUT_DIR);
@@ -614,8 +653,23 @@ async function main() {
       if (bucket.networkFailures.length) issues.push(`netFailures=${bucket.networkFailures.join(", ")}`);
 
       if (checkPrivacy) {
-        const innerText = await cdp.eval("document.body ? document.body.innerText : ''");
-        const leaks = privacy.findLeaks(innerText);
+        const surfaceText = await cdp.eval(`
+          (() => {
+            if (!document.body) return "";
+            const parts = [document.body.innerText];
+            for (const opt of document.querySelectorAll("option")) {
+              if (opt.textContent) parts.push(opt.textContent);
+            }
+            for (const el of document.querySelectorAll("[aria-label], [title]")) {
+              const a = el.getAttribute("aria-label");
+              const t = el.getAttribute("title");
+              if (a) parts.push(a);
+              if (t) parts.push(t);
+            }
+            return parts.join("\\n");
+          })()
+        `);
+        const leaks = privacy.findLeaks(surfaceText);
         privacyScopesChecked += 1;
         if (leaks.count > 0) {
           totalPrivacyLeaks += leaks.count;
@@ -696,14 +750,14 @@ async function main() {
     );
 
     await runViewCheck(
-      "View 5/10: tab=pi resilience",
-      "/?demo=1&tab=pi",
-      `Boolean(document.querySelector("#main-workspace .evidence"))`,
+      "View 5/10: Predictability tab",
+      "/?demo=1&tab=predict",
+      `Boolean(document.querySelector("#panel-predict .pi-scatter"))`,
       async () => {
         const ok = await cdp.eval(
-          `Boolean(document.querySelector("#main-workspace .panel") && !document.querySelector("[role='alert']"))`,
+          `Boolean(document.querySelector("#panel-predict .pi-scatter") && /across maps/i.test(document.querySelector("#panel-predict")?.textContent ?? ""))`,
         );
-        return ok ? null : "workspace failed to render cleanly for tab=pi";
+        return ok ? null : "predictability scatter chart or Across maps table missing";
       },
     );
 
@@ -732,7 +786,7 @@ async function main() {
       async () => {
         const res = await cdp.eval(`
           (() => {
-            const thrownBtn = [...document.querySelectorAll("button")].find((b) => /thrown \\(7\\)/i.test(b.textContent ?? ""));
+            const thrownBtn = [...document.querySelectorAll("button")].find((b) => /thrown\\s*\\(\\d+\\)/i.test(b.textContent ?? ""));
             const raysLabel = [...document.querySelectorAll("label")].find((l) => /aim rays/i.test(l.textContent ?? ""));
             const raysChecked = Boolean(raysLabel?.querySelector("input")?.checked);
             return {
@@ -796,11 +850,11 @@ async function main() {
       },
     );
 
-    // --- 6 Interactive / Resilience Flows ---
+    // --- 7 Interactive / Resilience Flows ---
 
     // Flow 1: 2D demo replay modal open + canvas/controls + Escape close
     {
-      const label = "Flow 1/6: 2D demo replay modal & Escape close";
+      const label = "Flow 1/7: 2D demo replay modal & Escape close";
       const loaded = await navigateAndWait(
         "/?demo=1&tab=tells",
         `Boolean(document.querySelector("#panel-tells .panel"))`,
@@ -839,6 +893,7 @@ async function main() {
           if (!dialogReady) {
             fail(label, "replay dialog/canvas/controls did not render");
           } else {
+            const overflowLocked = await cdp.eval(`document.body.style.overflow`);
             await cdp.send("Input.dispatchKeyEvent", {
               type: "rawKeyDown",
               key: "Escape",
@@ -854,10 +909,13 @@ async function main() {
               nativeVirtualKeyCode: 27,
             });
             const closed = await waitFor(`!document.querySelector("[role='dialog']")`, 4000);
+            const overflowAfter = await cdp.eval(`document.body.style.overflow`);
             const issues = await checkBucketAndPrivacy(label, true);
+            if (overflowLocked !== "hidden") issues.push(`body overflow did not lock on open (${JSON.stringify(overflowLocked)})`);
             if (!closed) issues.push("Escape did not close replay dialog");
+            if (overflowAfter !== "") issues.push(`body overflow did not restore after Escape (${JSON.stringify(overflowAfter)})`);
             if (issues.length) fail(label, issues.join("; "));
-            else pass(label, "opened, rendered canvas/controls, closed via Escape");
+            else pass(label, "opened, locked overflow, rendered canvas/controls, Escape closed & restored");
           }
         }
       }
@@ -865,7 +923,7 @@ async function main() {
 
     // Flow 2: Operator view summary + Kill timing + shift button toggle
     {
-      const label = "Flow 2/6: Operator summary, Kill timing & shift toggle";
+      const label = "Flow 2/7: Operator summary, Kill timing & shift toggle";
       const loaded = await navigateAndWait(
         "/?demo=1&tab=operator",
         `Boolean(document.querySelector("#panel-operator .op-summary"))`,
@@ -927,7 +985,7 @@ async function main() {
 
     // Flow 3: Tells Copy IGL callouts button + clipboard privacy
     {
-      const label = "Flow 3/6: Tells Copy IGL callouts button";
+      const label = "Flow 3/7: Tells Copy IGL callouts button";
       const loaded = await navigateAndWait(
         "/?demo=1&tab=tells",
         `Boolean(document.querySelector("#panel-tells .panel"))`,
@@ -955,11 +1013,17 @@ async function main() {
             `typeof window.__lastClipboardText === "string" && window.__lastClipboardText.trim().length > 0`,
             4000,
           );
+          const copyBtnState = await cdp.eval(
+            `document.querySelector("#panel-tells .copy-tells-btn")?.textContent?.trim() ?? ""`,
+          );
           const clipText = await cdp.eval(`window.__lastClipboardText ?? ""`);
           const issues = await checkBucketAndPrivacy(label, true);
           if (!copiedOk) {
             issues.push("clipboard stub did not receive non-empty callout text");
           } else {
+            if (copyBtnState !== "Copied!") {
+              issues.push(`expected Copy button to read "Copied!", got ${JSON.stringify(copyBtnState)}`);
+            }
             const clipLeaks = privacy.findLeaks(clipText);
             privacyScopesChecked += 1;
             if (clipLeaks.count > 0) {
@@ -968,14 +1032,14 @@ async function main() {
             }
           }
           if (issues.length) fail(label, issues.join("; "));
-          else pass(label, `copied ${clipText.trim().split("\n").length} lines with 0 leaks`);
+          else pass(label, `copied ${clipText.trim().split("\n").length} lines ("Copied!"), 0 leaks`);
         }
       }
     }
 
     // Flow 4: Veto Simulator Auto-suggest BO3 -> single-click Undo -> Reset
     {
-      const label = "Flow 4/6: Veto Simulator Auto / Undo / Reset";
+      const label = "Flow 4/7: Veto Simulator Auto / Undo / Reset";
       const loaded = await navigateAndWait(
         `/?demo=1&tab=prep&cmp=${encodeURIComponent(prepCmpId)}`,
         `Boolean(document.querySelector("#panel-prep .veto-board"))`,
@@ -1037,7 +1101,7 @@ async function main() {
 
     // Flow 5: Invalid URL resilience
     {
-      const label = "Flow 5/6: Invalid URL resilience";
+      const label = "Flow 5/7: Invalid URL resilience";
       const badRoute = "/?demo=1&team=does-not-exist&map=no-such-map&zone=999";
       const loaded = await navigateAndWait(
         badRoute,
@@ -1054,13 +1118,107 @@ async function main() {
       }
     }
 
-    // Flow 6: Aggregate privacy verification across all ?demo=1 views + clipboard
+    // Flow 6: Tactical map PNG export + filename/data-URL + privacy guard
     {
-      const label = "Flow 6/6: ?demo=1 privacy guard";
-      if (totalPrivacyLeaks > 0) {
-        fail(label, `[REDACTED_COUNT=${totalPrivacyLeaks}] across ${privacyScopesChecked} checks (${privacy.checkedCount} names checked)`);
+      const label = "Flow 6/7: Map PNG export";
+      const loaded = await navigateAndWait(
+        "/?demo=1",
+        `Boolean(document.querySelector("#panel-utility .evidence") && document.querySelector("canvas") && document.querySelector("canvas").width > 0 && document.querySelector("button[aria-label='Export tactical map as PNG']"))`,
+      );
+      if (!loaded) {
+        fail(label, "could not load /?demo=1 with map and Export tactical map as PNG button");
       } else {
-        pass(label, `0 leaks across ${privacyScopesChecked} ?demo=1 views/flows (${privacy.checkedCount} non-C9 names checked)`);
+        const res = await cdp.eval(`
+          (async () => {
+            const origClick = HTMLAnchorElement.prototype.click;
+            let captured = null;
+            let resolveCapture = null;
+            const capturedPromise = new Promise((resolve) => {
+              resolveCapture = resolve;
+            });
+            HTMLAnchorElement.prototype.click = function () {
+              captured = {
+                download: this.download ?? "",
+                href: this.href ?? "",
+              };
+              if (resolveCapture) resolveCapture(captured);
+            };
+            let btnFound = false;
+            let btnText = "";
+            try {
+              const btn = document.querySelector("button[aria-label='Export tactical map as PNG']");
+              if (!btn) {
+                return {
+                  btnFound: false,
+                  btnText: "",
+                  statusText: "",
+                  download: null,
+                  hrefIsPng: false,
+                  hrefLength: 0,
+                };
+              }
+              btnFound = true;
+              btnText = (btn.textContent ?? "").trim();
+              btn.click();
+              if (!captured) {
+                await Promise.race([
+                  capturedPromise,
+                  new Promise((resolve) => setTimeout(resolve, 2500)),
+                ]);
+              }
+            } finally {
+              HTMLAnchorElement.prototype.click = origClick;
+            }
+            await new Promise((resolve) =>
+              requestAnimationFrame(() => requestAnimationFrame(resolve)),
+            );
+            const statusText = [...document.querySelectorAll("[role='status'], [aria-live]")]
+              .map((el) => (el.textContent ?? "").trim())
+              .filter(Boolean)
+              .join(" | ");
+            const href = typeof captured?.href === "string" ? captured.href : "";
+            return {
+              btnFound,
+              btnText,
+              statusText,
+              download: captured?.download ?? null,
+              hrefIsPng: href.startsWith("data:image/png;base64,"),
+              hrefLength: href.length,
+            };
+          })()
+        `);
+        const issues = await checkBucketAndPrivacy(label, true);
+        if (!res.btnFound) {
+          issues.push("Export tactical map as PNG button not found");
+        } else {
+          const expectedDownload = "tells-opponent-a-haven-utility-defence.png";
+          if (res.download !== expectedDownload) {
+            const safeDownload = privacy.redact(String(res.download ?? ""));
+            issues.push(`unexpected download filename: ${JSON.stringify(safeDownload)} (expected ${expectedDownload})`);
+          }
+          if (!res.hrefIsPng || res.hrefLength <= 5000) {
+            issues.push(`invalid PNG data URL: isPng=${res.hrefIsPng}, length=${res.hrefLength}`);
+          }
+          const exportSurfaceText = [res.download ?? "", res.btnText ?? "", res.statusText ?? ""].join(" ");
+          const exportLeaks = privacy.findLeaks(exportSurfaceText);
+          privacyScopesChecked += 1;
+          if (exportLeaks.count > 0) {
+            totalPrivacyLeaks += exportLeaks.count;
+            issues.push(`exportLeak=[REDACTED_COUNT=${exportLeaks.count}, lens=${exportLeaks.lengths.join(",")}]`);
+          }
+        }
+        if (issues.length) fail(label, issues.join("; "));
+        else pass(label, `${res.download} (${res.hrefLength} chars PNG data URL, 0 leaks)`);
+      }
+    }
+
+    // Flow 7: Aggregate privacy verification across all ?demo=1 views + clipboard + PNG export
+    {
+      const label = "Flow 7/7: ?demo=1 privacy guard";
+      if (totalPrivacyLeaks > 0) {
+        fail(label, `[REDACTED_COUNT=${totalPrivacyLeaks}] across ${privacyScopesChecked} checks (${privacy.teamCount} teams + ${privacy.playerCount} players checked)`);
+      } else {
+        pass(label, `0 leaks across ${privacyScopesChecked} ?demo=1 views/flows (${privacy.teamCount} non-C9 teams + ${privacy.playerCount} player handles checked)`);
       }
     }
   } finally {
@@ -1074,6 +1232,7 @@ async function main() {
     }
     await stopChrome(chromeProc);
     if (server) {
+      server.closeAllConnections?.();
       await new Promise((resolve) => server.close(() => resolve()));
     }
     await removeTempDir(userDataDir);

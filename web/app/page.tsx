@@ -8,7 +8,8 @@ import PrepDossier from "@/components/PrepDossier";
 import RoundReplay from "@/components/RoundReplay";
 import { loadIndex, loadMap, loadTeam } from "@/lib/data";
 import { buildSyntheticDemoReplay } from "@/lib/demoReplay";
-import { agentTitle, fillText, mapTitle, type NameCtx, pct, playerName, teamAliases, teamName } from "@/lib/format";
+import { buildMapExportFilename } from "@/lib/exportMap";
+import { agentTitle, fillText, mapTitle, type NameCtx, pct, playerName, sideWord, teamAliases, teamName } from "@/lib/format";
 import { buildHeat } from "@/lib/heat";
 import { filterTellsBySite, tellLiftPp } from "@/lib/scouting";
 import { ABILITY_COLOURS, ABILITY_SHAPES, HEAT_RGB, KILL_COLOUR, WINDOW_COLOURS } from "@/lib/style";
@@ -1018,6 +1019,16 @@ export default function Home() {
                 showZones={showZones}
                 highlightZones={focus?.zones ?? []}
                 highlightSite={focus?.site ?? null}
+                exportMeta={{
+                  filename: buildMapExportFilename(
+                    teamName(team, ctx),
+                    mapName!,
+                    tab,
+                    effectiveSide === "both" ? "both" : sideWord(effectiveSide).toLowerCase(),
+                  ),
+                  title: `${teamName(team, ctx)} · ${mapTitle(mapName!)} · ${activeTabLabel}`,
+                  subtitle: `${effectiveSide === "both" ? "Both sides" : sideWord(effectiveSide)}${ev ? ` · ${ev.rounds} rds` : ""}${demo ? " · Demo names" : ""}`,
+                }}
               />
               <div className="panel">
                 {tab === "utility" && (

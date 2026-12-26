@@ -21,7 +21,7 @@
 
 | View | What it answers |
 |---|---|
-| **Utility placement (8 Sentinel + 7 Thrown)** | Landings for 8 Sentinel placeables (Cypher *Trapwire* & *Spycam*, Killjoy *Alarm bot*, *Turret* & *Nanoswarm*, Vyse *Shear* & *Razorvine*, Chamber *Trademark*) and 7 damage-validated thrown/stall abilities (*Snake Bite, Incendiary, Hot Hands, Paint Shells, FRAG/ment, Mosh Pit, Shock Bolt*). Filter by category, agent, ability, side, patch, composition, player, round time, or outcome (`All / Won / Lost`). Includes click-zone cross-filtering with Zone WR impact (`Δ WR with vs without`, shareable via `?zone=<id>`) across `UtilityPanel` and `page.tsx`, a round-time profile (`Buy` / `0–20 s` / `20–40 s` / `40 s+`), `By ability` win rates (`WR (w/r)`), a per-zone win-rate overlay, an aggregate heatmap toggle with a bottom-right density legend on `MapCanvas`, and mouse or keyboard zoom and pan (`+`/`−`/`0`). |
+| **Utility placement (8 Sentinel + 7 Thrown)** | Landings for 8 Sentinel placeables (Cypher *Trapwire* & *Spycam*, Killjoy *Alarm bot*, *Turret* & *Nanoswarm*, Vyse *Shear* & *Razorvine*, Chamber *Trademark*) and 7 damage-validated thrown/stall abilities (*Snake Bite, Incendiary, Hot Hands, Paint Shells, FRAG/ment, Mosh Pit, Shock Bolt*). Filter by category, agent, ability, side, patch, composition, player, round time, or outcome (`All / Won / Lost`). Includes click-zone cross-filtering with Zone WR impact (`Δ WR with vs without`, shareable via `?zone=<id>`) across `UtilityPanel` and `page.tsx`, a round-time profile (`Buy` / `0–20 s` / `20–40 s` / `40 s+`), `By ability` win rates (`WR (w/r)`), a per-zone win-rate overlay, an aggregate heatmap toggle with a bottom-right density legend on `MapCanvas`, mouse or keyboard zoom and pan (`+`/`−`/`0`), and a tactical map PNG export (`PNG` button on `MapCanvas` zoom controls: downloads a labeled dark-banner PNG with title, subtitle, `TELLS` mark, and `?demo=1`-safe filename `tells-<team>-<map>-<tab>-<side>.png`). |
 | **Operator profile** | Buy share by team buy (eco/half/full) with `byBuy` Op-round accuracy on double-Op rounds (`summarizeOperatorSide`), primary holders, and 0–20 s vs 20–40 s first sightings with a clickable `0–20 s → 20–40 s` presence and rotation summary. Also shows the aggressive/passive split, an **`Opening duels`** summary tile, a **`Kill timing`** mini-bar profile (`0–20 s`, `20–40 s`, `40 s+`, median kill time), and a kill map with toggles for `0–20 s` / `20–40 s`, Aggressive/Passive, Kill, and Sighting heatmaps. |
 | **Tells & 2D Round Replay** | Early cast cues predicting the plant site, such as *"Cloud9 GC's Omen uses dark cover from C Door in the first 15 s → they plant C 93% of the time (13/14; usually 41%)"* (`Held 88% later · 7/8`). Ranked by Wilson lower bound with backtest chips, a target-site filter (`All / A / B / C`) syncing map arrows and list, base-rate lift markers (`+pp vs usual` on bars, `+pp` in map tooltips), and a **`Copy IGL callouts`** button (plain-text Slack/Discord paste, `?demo=1` redaction-safe, live-region status). One click jumps to the cue or plant in `RoundReplay` (focus trap, arrow-key scrubbing, `cleanPlantSite` real/synthetic plant-site normalization, and `placeReplayLabels` collision avoidance). Real clips stay behind judge login; `?demo=1` plays a synthetic preview with zero raw GRID data. |
 | **Predictability / Self-scout** | Predictability Index (0–100, Miller–Madow entropy) per map and side with percentiles across team-map profiles and a `MapPIChart` SVG (PI vs WR across maps). On attack, the least predictable quartile wins **55.5%** vs **50.8%** for the most predictable (+4.7 pp). |
@@ -94,8 +94,7 @@ Stack: Python 3.14, DuckDB, NumPy, PyArrow · Next.js 16, React 19, TypeScript, 
 ```bash
 make test                                                             # 21 synthetic Python unit tests (no GRID data used)
 make check-data-safety                                                # confirms zero licensed data files are tracked in git
-cd web && npm ci && npm test && npm run typecheck && npm run build    # 10 web test suites (callouts, data, demoReplay, format, heat, middleware, prep, scouting, urlState, veto) + strict TS + static export in web/out
-cd web && npm run smoke                                               # zero-dep headless Chrome CDP E2E check (`web/scripts/smoke-cdp.mjs`: 10 views + 6 interactive/resilience flows + ?demo=1 privacy guard)
+cd web && npm ci && npm test && npm run typecheck && npm run build    # 11 web test suites (callouts, data, demoReplay, exportMap, format, heat, middleware, prep, scouting, urlState, veto) + strict TS + static export in web/out
 ```
 
 **Full data rebuild** (requires local licensed GRID clone *next to* this repo, or `STL_DATA_DIR`):
@@ -106,6 +105,7 @@ make setup     # Python venv + npm install
 make data      # ingest → prepare → analyze (260,661 landings, 160 teams, 12 maps)
 make dev       # http://localhost:3000   (add ?demo=1 to hide non-Cloud9 names & use synthetic 2D replay)
 make web       # static export in web/out
+cd web && npm run smoke   # zero-dep headless Chrome CDP E2E check (requires local web/public/data/ + npm run build: 10 views + 7 interactive/resilience flows, incl. Map PNG export, + ?demo=1 privacy guard)
 ```
 
 **Judge-login hosting (Cloudflare Pages — live):** `https://tells-c9.pages.dev/` (deployed from `web/out` with `web/functions/_middleware.ts` and encrypted env vars `JUDGE_USER` / `JUDGE_PASS`; fails closed with HTTP `401` if unset, sets `Cache-Control: private, no-store` on authenticated responses, and ships defense-in-depth `web/public/robots.txt` with `Disallow: /`). Judge credentials are shared privately via Devpost testing instructions, never committed to git.
@@ -120,7 +120,7 @@ make web       # static export in web/out
 
 | JetBrains tool | What it's used for | Evidence in this repo |
 |---|---|---|
-| **IntelliJ IDEA Ultimate** | Unified Python + TypeScript workspace & 8 shared `.run/` configs (incl. `Web: unit tests` and `Data safety check`) | [`.idea/`](.idea), [`.run/`](.run) |
+| **IntelliJ IDEA Ultimate** | Unified Python + TypeScript workspace & 9 shared `.run/` configs (incl. `Web: unit tests`, `Web: Chrome CDP smoke`, and `Data safety check`) | [`.idea/`](.idea), [`.run/`](.run) |
 | **Database tools** (DataGrip engine) | Exploring `data/tells.duckdb` with saved scouting queries | [`pipeline/queries/`](pipeline/queries) |
 | **Junie** | Project guidelines enforcing data licence & evidence rules | [`.junie/guidelines.md`](.junie/guidelines.md) |
 | **JetBrains Air** | Installed locally (`/Applications/Air.app`); workflow log & optional IDE session capture | [AI_SHOWCASE.md](AI_SHOWCASE.md) |

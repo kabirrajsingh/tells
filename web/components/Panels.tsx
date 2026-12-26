@@ -474,7 +474,7 @@ export function OperatorPanel({
           <h4>
             Kill timing{" "}
             <small>
-              {killTiming.total} {killTiming.total === 1 ? "kill" : "kills"}
+              Op-weapon kills · {killTiming.total} {killTiming.total === 1 ? "kill" : "kills"}
               {killTiming.medianSec != null ? ` · median ${killTiming.medianSec} s` : ""}
             </small>
           </h4>
@@ -496,7 +496,7 @@ export function OperatorPanel({
           </div>
         </>
       )}
-      <h4>Opening duels</h4>
+      <h4>Opening duels <small>Op holder in first duel · any weapon</small></h4>
       {op.firstDuels.n ? (
         <KBar k={op.firstDuels.won} n={op.firstDuels.n} label="Operator holder in first duel: won" />
       ) : (
@@ -529,8 +529,10 @@ export function TellsPanel({
   const visibleTells = filterTellsBySite(t.tells, activeSite);
   const [copyState, setCopyState] = useState<"idle" | "copied" | "failed">("idle");
   const copyTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const copyReqRef = useRef(0);
 
   useEffect(() => {
+    copyReqRef.current += 1;
     if (copyTimerRef.current != null) {
       clearTimeout(copyTimerRef.current);
       copyTimerRef.current = null;
@@ -539,24 +541,34 @@ export function TellsPanel({
   }, [team.id, mapName, activeSite]);
 
   useEffect(() => () => {
+    copyReqRef.current += 1;
     if (copyTimerRef.current != null) clearTimeout(copyTimerRef.current);
   }, []);
 
   async function handleCopyTells() {
-    if (copyTimerRef.current != null) clearTimeout(copyTimerRef.current);
+    const reqId = ++copyReqRef.current;
+    if (copyTimerRef.current != null) {
+      clearTimeout(copyTimerRef.current);
+      copyTimerRef.current = null;
+    }
+    const siteSuffix =
+      activeSite != null ? ` · ${map.sites[activeSite]?.name ?? "Selected"} Site` : "";
     const text = buildTellCallouts(
       visibleTells,
-      `${teamName(team, ctx)} · ${mapTitle(mapName)} Attack`,
-      (tl) => `${fillText(tl.text, team, mapName, ctx)} (${tl.k}/${tl.n}, ${pct(tl.k, tl.n)})`,
+      `${teamName(team, ctx)} · ${mapTitle(mapName)} Attack${siteSuffix}`,
+      (tl) => fillText(tl.text, team, mapName, ctx),
     );
     try {
       if (!navigator.clipboard?.writeText) throw new Error("Clipboard API unavailable");
       await navigator.clipboard.writeText(text);
+      if (copyReqRef.current !== reqId) return;
       setCopyState("copied");
     } catch {
+      if (copyReqRef.current !== reqId) return;
       setCopyState("failed");
     }
     copyTimerRef.current = setTimeout(() => {
+      if (copyReqRef.current !== reqId) return;
       copyTimerRef.current = null;
       setCopyState("idle");
     }, 2000);
@@ -589,7 +601,7 @@ export function TellsPanel({
       </div>
       <span className="sr-only" role="status" aria-live="polite">
         {copyState === "copied"
-          ? `Copied ${visibleTells.length} IGL callouts to clipboard.`
+          ? `Copied ${visibleTells.length} IGL ${visibleTells.length === 1 ? "callout" : "callouts"} to clipboard.`
           : copyState === "failed"
             ? "Failed to copy IGL callouts."
             : ""}
