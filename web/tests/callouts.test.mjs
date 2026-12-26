@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import fs from "node:fs";
 import { describe, it } from "node:test";
+import { findDuplicateCallouts, formatDuplicateCalloutError } from "../lib/callouts.ts";
 
 const CALLOUTS_DIR = new URL("../../pipeline/tells/callouts/", import.meta.url);
 
@@ -164,5 +165,62 @@ describe("callout JSON integrity", () => {
         `${filename}: duplicate zone names found: ${duplicates.join(", ")}`,
       );
     }
+  });
+});
+
+describe("findDuplicateCallouts", () => {
+  it("returns empty collisions and null message for unique labels and all 12 callout JSONs", () => {
+    const empty = findDuplicateCallouts({ 0: "A", 1: "B" }, { 0: "Mid", 1: "A Main", 2: "B Main" });
+    assert.deepEqual(empty.sites, []);
+    assert.deepEqual(empty.zones, []);
+    assert.equal(empty.siteKeys.size, 0);
+    assert.equal(empty.zoneKeys.size, 0);
+    assert.equal(formatDuplicateCalloutError(empty), null);
+
+    const callouts = loadCallouts();
+    assert.equal(callouts.length, 12);
+    for (const { filename, doc } of callouts) {
+      const dups = findDuplicateCallouts(doc.sites, doc.zones);
+      assert.deepEqual(dups.sites, [], `${filename}: unexpected duplicate sites`);
+      assert.deepEqual(dups.zones, [], `${filename}: unexpected duplicate zones`);
+      assert.equal(dups.siteKeys.size, 0, `${filename}: unexpected siteKeys`);
+      assert.equal(dups.zoneKeys.size, 0, `${filename}: unexpected zoneKeys`);
+      assert.equal(formatDuplicateCalloutError(dups), null, `${filename}: expected null error message`);
+    }
+  });
+
+  it("detects case-insensitive, whitespace-trimmed duplicate site and zone labels", () => {
+    const dups = findDuplicateCallouts(
+      { 0: "A", 1: "  a ", 2: "B" },
+      { 10: " mid ", 3: "Mid", 7: "MID", 4: "Long", west: "Flank", east: " flank" },
+    );
+
+    assert.deepEqual(dups.sites, [{ label: "A", keys: ["0", "1"] }]);
+    assert.deepEqual(dups.zones, [
+      { label: "Mid", keys: ["3", "7", "10"] },
+      { label: "Flank", keys: ["east", "west"] },
+    ]);
+    assert.deepEqual([...dups.siteKeys].sort(), ["0", "1"]);
+    assert.deepEqual([...dups.zoneKeys].sort(), ["10", "3", "7", "east", "west"]);
+    assert.equal(
+      formatDuplicateCalloutError(dups),
+      'duplicate site label "A" (#0, #1); duplicate zone label "Mid" (#3, #7, #10); duplicate zone label "Flank" (#east, #west)',
+    );
+  });
+
+  it("ignores blank and whitespace-only labels while still flagging real duplicates", () => {
+    const dups = findDuplicateCallouts(
+      { 0: "", 1: "   ", 2: "A" },
+      { 0: "\t", 1: "  ", 2: "Spawn", 5: "spawn" },
+    );
+
+    assert.deepEqual(dups.sites, []);
+    assert.equal(dups.siteKeys.size, 0);
+    assert.deepEqual(dups.zones, [{ label: "Spawn", keys: ["2", "5"] }]);
+    assert.deepEqual([...dups.zoneKeys].sort(), ["2", "5"]);
+    assert.equal(
+      formatDuplicateCalloutError(dups),
+      'duplicate zone label "Spawn" (#2, #5)',
+    );
   });
 });

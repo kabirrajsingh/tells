@@ -2,6 +2,7 @@
 
 import { useEffect, useMemo, useRef, useState } from "react";
 import Link from "next/link";
+import { findDuplicateCallouts, formatDuplicateCalloutError } from "@/lib/callouts";
 import { loadIndex, loadMap } from "@/lib/data";
 import { mapTitle } from "@/lib/format";
 import type { DecodedMap, IndexDoc } from "@/lib/types";
@@ -53,6 +54,17 @@ export default function LabelPage() {
   useEffect(() => {
     document.title = `Callout Labeller · ${mapTitle(mapName)} · TELLS`;
   }, [mapName, activeMap]);
+
+  useEffect(() => {
+    if (selected === null) return;
+    function onKeyDown(e: KeyboardEvent) {
+      if (e.key === "Escape") {
+        setSelected(null);
+      }
+    }
+    window.addEventListener("keydown", onKeyDown);
+    return () => window.removeEventListener("keydown", onKeyDown);
+  }, [selected]);
 
   useEffect(() => {
     setDemo(new URLSearchParams(window.location.search).get("demo") === "1");
@@ -204,6 +216,7 @@ export default function LabelPage() {
   function onCanvasClick(e: React.MouseEvent<HTMLCanvasElement>) {
     if (!activeMap) return;
     const rect = e.currentTarget.getBoundingClientRect();
+    if (rect.width <= 0 || rect.height <= 0) return;
     const mx = e.clientX - rect.left;
     const my = e.clientY - rect.top;
     const scale = rect.width / activeMap.w;
@@ -212,18 +225,32 @@ export default function LabelPage() {
     const hitSite = activeMap.sites.findIndex((s) => Math.hypot(toX(s.x) - mx, toY(s.y) - my) < 16);
     if (hitSite >= 0) {
       setSelected({ kind: "site", id: hitSite });
-      siteInputRefs.current[hitSite]?.scrollIntoView({ block: "nearest" });
+      const input = siteInputRefs.current[hitSite];
+      input?.scrollIntoView({ block: "nearest" });
+      input?.focus({ preventScroll: true });
       return;
     }
     const gx = Math.floor(mx / scale);
     const gy = Math.floor(activeMap.h - my / scale);
-    if (gx < 0 || gx >= activeMap.w || gy < 0 || gy >= activeMap.h) return;
+    if (gx < 0 || gx >= activeMap.w || gy < 0 || gy >= activeMap.h) {
+      setSelected(null);
+      return;
+    }
     const zid = activeMap.zoneArr[gy * activeMap.w + gx];
     if (zid >= 0) {
       setSelected({ kind: "zone", id: zid });
-      zoneInputRefs.current[zid]?.scrollIntoView({ block: "nearest" });
+      const input = zoneInputRefs.current[zid];
+      input?.scrollIntoView({ block: "nearest" });
+      input?.focus({ preventScroll: true });
+    } else {
+      setSelected(null);
     }
   }
+
+  const duplicates = useMemo(
+    () => findDuplicateCallouts(siteNames, zoneNames),
+    [siteNames, zoneNames],
+  );
 
   const editCount = useMemo(() => {
     if (!activeMap) return 0;
@@ -381,9 +408,15 @@ export default function LabelPage() {
       return;
     }
 
-    if (appliedSites > 0) setSiteNames((prev) => ({ ...prev, ...siteUpdates }));
-    if (appliedZones > 0) setZoneNames((prev) => ({ ...prev, ...zoneUpdates }));
+    const nextSites = appliedSites > 0 ? { ...siteNames, ...siteUpdates } : siteNames;
+    const nextZones = appliedZones > 0 ? { ...zoneNames, ...zoneUpdates } : zoneNames;
+    if (appliedSites > 0) setSiteNames(nextSites);
+    if (appliedZones > 0) setZoneNames(nextZones);
     setStatus(`Imported ${total} label${total === 1 ? "" : "s"} from ${file.name}${noteSuffix}.`);
+    const mergedDupMsg = formatDuplicateCalloutError(findDuplicateCallouts(nextSites, nextZones));
+    if (mergedDupMsg) {
+      setError(`Imported with duplicate labels: ${mergedDupMsg}. Rename colliding labels before exporting.`);
+    }
   }
 
   function downloadJSON() {
@@ -414,6 +447,12 @@ export default function LabelPage() {
       const extra = blankKeys.length > 3 ? ` (+${blankKeys.length - 3} more)` : "";
       setStatus(null);
       setError(`Cannot export blank label${blankKeys.length === 1 ? "" : "s"} (${preview}${extra}). Fill in every site and zone name first.`);
+      return;
+    }
+    const dupMsg = formatDuplicateCalloutError(duplicates);
+    if (dupMsg) {
+      setStatus(null);
+      setError(`Cannot export: ${dupMsg}. Make every site and zone name unique first.`);
       return;
     }
     setError(null);
@@ -495,6 +534,7 @@ export default function LabelPage() {
                 ref={(el) => { siteInputRefs.current[i] = el; }}
                 type="text"
                 aria-label={`Site ${i} name`}
+                aria-invalid={duplicates.siteKeys.has(String(i)) || undefined}
                 value={siteNames[String(i)] ?? ""}
                 onFocus={() => setSelected({ kind: "site", id: i })}
                 onChange={(e) => setSiteNames((prev) => ({ ...prev, [String(i)]: e.target.value }))}
@@ -509,6 +549,7 @@ export default function LabelPage() {
                 ref={(el) => { zoneInputRefs.current[z.id] = el; }}
                 type="text"
                 aria-label={`Zone ${z.id} name`}
+                aria-invalid={duplicates.zoneKeys.has(String(z.id)) || undefined}
                 value={zoneNames[String(z.id)] ?? ""}
                 onFocus={() => setSelected({ kind: "zone", id: z.id })}
                 onChange={(e) => setZoneNames((prev) => ({ ...prev, [String(z.id)]: e.target.value }))}

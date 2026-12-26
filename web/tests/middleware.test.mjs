@@ -2,11 +2,11 @@ import assert from "node:assert/strict";
 import { describe, it } from "node:test";
 import { onRequest } from "../functions/_middleware.ts";
 
-async function invoke({ env = {}, auth, nextResponse } = {}) {
+async function invoke({ env = {}, auth, method = "GET", nextResponse } = {}) {
   let nextCalls = 0;
   const headers = new Headers();
   if (auth !== undefined) headers.set("Authorization", auth);
-  const request = new Request("https://tells.example.com/data/index.json", { headers });
+  const request = new Request("https://tells.example.com/data/index.json", { method, headers });
   const res = await onRequest({
     request,
     env,
@@ -21,7 +21,8 @@ async function invoke({ env = {}, auth, nextResponse } = {}) {
       );
     },
   });
-  return { res, nextCalls, body: await res.text() };
+  const hasNullBody = res.body === null;
+  return { res, nextCalls, hasNullBody, body: await res.text() };
 }
 
 function assertSecurityHeaders(res, label) {
@@ -54,6 +55,15 @@ function assertUnauthorized(result, label) {
     `${label}: missing Basic realm header`,
   );
   assert.equal(result.res.headers.get("Cache-Control"), "no-store", `${label}: expected no-store`);
+  assert.equal(
+    result.res.headers.get("Content-Type"),
+    "text/plain; charset=utf-8",
+    `${label}: expected text/plain; charset=utf-8`,
+  );
+  const varyTokens = (result.res.headers.get("Vary") ?? "")
+    .split(",")
+    .map((v) => v.trim().toLowerCase());
+  assert.ok(varyTokens.includes("authorization"), `${label}: expected Vary to include Authorization`);
   assertSecurityHeaders(result.res, label);
   assert.equal(result.nextCalls, 0, `${label}: next() must not be called`);
 }
@@ -168,6 +178,89 @@ describe("Cloudflare judge auth middleware", () => {
       assert.equal(result.body, "", `${status}: expected empty body`);
       assert.equal(result.res.headers.get("Cache-Control"), "private, no-store");
       assertSecurityHeaders(result.res, `status ${status}`);
+    }
+  });
+
+  it("fails closed when JUDGE_USER or JUDGE_PASS is whitespace-only", async () => {
+    const envs = [
+      ["spaces user", { JUDGE_USER: "   ", JUDGE_PASS: "secret" }],
+      ["tab-newline user", { JUDGE_USER: "\t\n", JUDGE_PASS: "secret" }],
+      ["spaces pass", { JUDGE_USER: "judge", JUDGE_PASS: "   " }],
+      ["tab-newline pass", { JUDGE_USER: "judge", JUDGE_PASS: "\t\n" }],
+    ];
+    for (const [label, env] of envs) {
+      const auth = `Basic ${btoa(`${env.JUDGE_USER}:${env.JUDGE_PASS}`)}`;
+      const result = await invoke({ env, auth });
+      assertUnauthorized(result, label);
+    }
+  });
+
+  it("returns null body and Vary: Authorization on unauthenticated and authenticated HEAD requests", async () => {
+    const env = { JUDGE_USER: "judge", JUDGE_PASS: "secret" };
+    const unauth = await invoke({ env, method: "HEAD" });
+    assertUnauthorized(unauth, "unauthenticated HEAD");
+    assert.equal(unauth.hasNullBody, true, "unauthenticated HEAD: expected null body");
+    assert.equal(unauth.body, "", "unauthenticated HEAD: expected empty body text");
+    assert.equal(unauth.res.headers.get("Vary"), "Authorization");
+    assert.equal(unauth.res.headers.get("Content-Type"), "text/plain; charset=utf-8");
+
+    const auth = await invoke({
+      env,
+      method: "HEAD",
+      auth: `Basic ${btoa("judge:secret")}`,
+      nextResponse: new Response("secret-payload", {
+        status: 200,
+        headers: { "Content-Type": "application/json" },
+      }),
+    });
+    assert.equal(auth.res.status, 200);
+    assert.equal(auth.nextCalls, 1);
+    assert.equal(auth.hasNullBody, true, "authenticated HEAD: expected null body");
+    assert.equal(auth.body, "", "authenticated HEAD: expected empty body text");
+    assert.equal(auth.res.headers.get("Vary"), "Authorization");
+    assert.equal(auth.res.headers.get("Cache-Control"), "private, no-store");
+    assertSecurityHeaders(auth.res, "authenticated HEAD");
+  });
+
+  it("rejects internal whitespace inside base64 token and oversized Basic tokens", async () => {
+    const validToken = btoa("judge:secret");
+    const longPass = "x".repeat(3070);
+    const oversizedToken = btoa(`judge:${longPass}`);
+    assert.ok(oversizedToken.length > 4096, "test setup: expected token > 4096 chars");
+
+    const cases = [
+      ["internal space", { JUDGE_USER: "judge", JUDGE_PASS: "secret" }, `Basic ${validToken.slice(0, 4)} ${validToken.slice(4)}`],
+      ["internal tab", { JUDGE_USER: "judge", JUDGE_PASS: "secret" }, `Basic ${validToken.slice(0, 4)}\t${validToken.slice(4)}`],
+      ["oversized token", { JUDGE_USER: "judge", JUDGE_PASS: longPass }, `Basic ${oversizedToken}`],
+    ];
+    for (const [label, env, auth] of cases) {
+      const result = await invoke({ env, auth });
+      assertUnauthorized(result, label);
+    }
+  });
+
+  it("preserves existing Vary values without duplicating Authorization or modifying wildcard", async () => {
+    const env = { JUDGE_USER: "judge", JUDGE_PASS: "secret" };
+    const auth = `Basic ${btoa("judge:secret")}`;
+    const cases = [
+      ["absent Vary", undefined, "Authorization"],
+      ["whitespace Vary", "   ", "Authorization"],
+      ["existing Accept-Encoding", "Accept-Encoding", "Accept-Encoding, Authorization"],
+      ["existing Authorization exact", "Authorization", "Authorization"],
+      ["existing Authorization mixed case", "Accept-Encoding, authorization", "Accept-Encoding, authorization"],
+      ["wildcard Vary", "*", "*"],
+      ["wildcard in list", "Accept-Encoding, *", "Accept-Encoding, *"],
+    ];
+    for (const [label, varyIn, varyExpected] of cases) {
+      const headers = new Headers();
+      if (varyIn !== undefined) headers.set("Vary", varyIn);
+      const result = await invoke({
+        env,
+        auth,
+        nextResponse: new Response("secret-payload", { status: 200, headers }),
+      });
+      assert.equal(result.res.status, 200, `${label}: expected 200`);
+      assert.equal(result.res.headers.get("Vary"), varyExpected, `${label}: unexpected Vary header`);
     }
   });
 });

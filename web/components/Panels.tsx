@@ -249,7 +249,7 @@ export function UtilityPanel({
       utilCopyTimerRef.current = null;
     }
     setUtilCopyState("idle");
-  }, [team?.id, map.map, side, utilCat, outcomeFilter, totalPlacements, zoneKey, filterKey]);
+  }, [team?.id, map.map, side, utilCat, outcomeFilter, totalPlacements, zoneKey, filterKey, Boolean(ctx?.demo)]);
 
   useEffect(() => () => {
     utilCopyReqRef.current += 1;
@@ -475,7 +475,7 @@ export function OperatorPanel({
       opCopyTimerRef.current = null;
     }
     setOpCopyState("idle");
-  }, [team.id, map.map, side]);
+  }, [team.id, map.map, side, Boolean(ctx.demo)]);
 
   useEffect(() => () => {
     opCopyReqRef.current += 1;
@@ -485,6 +485,7 @@ export function OperatorPanel({
   if (!op) return <p className="muted">No {sideWord(side).toLowerCase()} rounds on this map.</p>;
   const opSum = summarizeOperatorSide(op);
   const killTiming = summarizeOperatorKills(op.kills ?? []);
+  const hasAnySightings = op.windows.some((w) => w.rounds > 0);
   const canCopyOp = opSum.totalRounds > 0 || opSum.opRounds > 0 || op.firstDuels.n > 0 || killTiming.total > 0;
   const duelCls =
     op.firstDuels.n >= 5 && opSum.duelWinRate != null
@@ -631,30 +632,38 @@ export function OperatorPanel({
         ))
       )}
       <h4>Where it is <small>first sighting in each window</small></h4>
-      <div className="legend">
-        <span><i className="dot" style={{ background: WINDOW_COLOURS[0] }} />0–20 s</span>
-        <span><i className="dot" style={{ background: WINDOW_COLOURS[1] }} />20–40 s</span>
-        <span><i className="dot" style={{ background: "#9aa6b6" }} />filled = aggressive</span>
-        <span><i className="ring" />ring = passive</span>
-        <span><i className="cross" style={{ color: KILL_COLOUR }}>×</i>Operator kill</span>
-      </div>
-      {op.windows.map((w, wi) => (
-        <div key={w.window} className="window">
-          <div className="window-head" style={{ borderColor: WINDOW_COLOURS[wi] }}>
-            {formatOpWindow(w.window)} · seen in {w.rounds} rounds · aggressive {pct(w.aggressive, w.rounds)}
-          </div>
-          {w.zones.slice(0, 3).map((z) => (
-            <KBar
-              key={z.zone}
-              k={z.k}
-              n={w.rounds}
-              label={map.zones[z.zone]?.name ?? `Zone ${z.zone}`}
-              active={activeZones?.includes(z.zone)}
-              onClick={onZone ? () => onZone(z.zone) : undefined}
-            />
-          ))}
+      {(hasAnySightings || killTiming.total > 0) && (
+        <div className="legend">
+          <span><i className="dot" style={{ background: WINDOW_COLOURS[0] }} />0–20 s</span>
+          <span><i className="dot" style={{ background: WINDOW_COLOURS[1] }} />20–40 s</span>
+          <span><i className="dot" style={{ background: "#9aa6b6" }} />filled = aggressive</span>
+          <span><i className="ring" />ring = passive</span>
+          <span><i className="cross" style={{ color: KILL_COLOUR }}>×</i>Operator kill</span>
         </div>
-      ))}
+      )}
+      {!hasAnySightings ? (
+        <p className="muted">No Operator sightings recorded on this side.</p>
+      ) : (
+        op.windows.map((w, wi) => (
+          <div key={w.window} className="window">
+            <div className="window-head" style={{ borderColor: WINDOW_COLOURS[wi] }}>
+              {w.rounds === 0
+                ? `${formatOpWindow(w.window)} · no sightings`
+                : `${formatOpWindow(w.window)} · seen in ${w.rounds} rounds · aggressive ${pct(w.aggressive, w.rounds)}`}
+            </div>
+            {w.zones.slice(0, 3).map((z) => (
+              <KBar
+                key={z.zone}
+                k={z.k}
+                n={w.rounds}
+                label={map.zones[z.zone]?.name ?? `Zone ${z.zone}`}
+                active={activeZones?.includes(z.zone)}
+                onClick={onZone ? () => onZone(z.zone) : undefined}
+              />
+            ))}
+          </div>
+        ))
+      )}
       {killTiming.total > 0 && (
         <>
           <h4>
@@ -709,6 +718,7 @@ export function TellsPanel({
   onReplay?: (replayId: string, title: string) => void;
 }) {
   const t = tm.tells;
+  const attackRounds = t.rounds ?? tm.evidence.attacker.rounds;
   const plants = Object.entries(t.plants ?? {}).sort((a, b) => b[1] - a[1]);
   const allTells = t.tells ?? [];
   const activeSite = siteFilter ?? null;
@@ -724,7 +734,7 @@ export function TellsPanel({
       copyTimerRef.current = null;
     }
     setCopyState("idle");
-  }, [team.id, mapName, activeSite]);
+  }, [team.id, mapName, activeSite, Boolean(ctx.demo)]);
 
   useEffect(() => () => {
     copyReqRef.current += 1;
@@ -762,7 +772,14 @@ export function TellsPanel({
 
   return (
     <div>
-      <h4>Where they hit <small>{t.rounds ?? 0} attack rounds</small></h4>
+      <h4>Where they hit <small>{attackRounds} attack {attackRounds === 1 ? "round" : "rounds"}</small></h4>
+      {plants.length === 0 && (
+        <p className="muted">
+          {attackRounds < 12
+            ? `Need ≥12 attack rounds to compute plant-site distribution and tells (${attackRounds} recorded).`
+            : "No plant-site data recorded."}
+        </p>
+      )}
       {plants.map(([s, k]) => {
         const siteIdx = map.sites.findIndex((x) => x.name === s);
         const active = siteIdx >= 0 && focus?.site === siteIdx && focus.zones.length === 0;
@@ -819,7 +836,13 @@ export function TellsPanel({
           })}
         </div>
       )}
-      {!allTells.length && <p className="muted">No cue clears the bar here (n ≥ 6, ≥ 60%, and 1.25× the usual rate).</p>}
+      {!allTells.length && (
+        <p className="muted">
+          {attackRounds < 12
+            ? `Need ≥12 attack rounds to compute tells (${attackRounds} recorded).`
+            : "No cue clears the bar here (n ≥ 6, ≥ 60%, and 1.25× the usual rate)."}
+        </p>
+      )}
       {allTells.length > 0 && !visibleTells.length && activeSite != null && (
         <p className="muted">No tells for {map.sites[activeSite]?.name ?? "this"} Site.</p>
       )}
@@ -1063,7 +1086,7 @@ export function PredictPanel({
       piCopyTimerRef.current = null;
     }
     setPiCopyState("idle");
-  }, [team.id, mapName, side]);
+  }, [team.id, mapName, side, Boolean(ctx.demo)]);
 
   useEffect(() => () => {
     piCopyReqRef.current += 1;
@@ -1077,7 +1100,7 @@ export function PredictPanel({
       piCopyTimerRef.current = null;
     }
     const headerLabel = `${teamName(team, ctx)} · ${mapTitle(mapName)}${
-      side !== "both" ? ` · ${sideWord(side)} habits` : ""
+      side !== "both" && habitRows.length > 0 ? ` · ${sideWord(side)} habits` : ""
     }${side === "both" && habitRows.length > 6 ? " (top 6 habits)" : ""}`;
     const text = buildPredictBrief({
       headerLabel,

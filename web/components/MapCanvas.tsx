@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { composeExportBanner } from "@/lib/exportMap";
 import type { DecodedMap } from "@/lib/types";
 
@@ -55,11 +55,13 @@ export default function MapCanvas({
   const [width, setWidth] = useState(640);
   const [vh, setVh] = useState(900);
   const [hover, setHover] = useState<{ x: number; y: number; tip: string } | null>(null);
+  const tooltipRef = useRef<HTMLDivElement>(null);
+  const [ttPos, setTtPos] = useState<{ left: number; top: number } | null>(null);
   const [zoom, setZoom] = useState(1);
   const [pan, setPan] = useState<{ x: number; y: number }>({ x: 0, y: 0 });
   const [dragging, setDragging] = useState(false);
   const [exportState, setExportState] = useState<"idle" | "done" | "error">("idle");
-  const dragRef = useRef<{ x: number; y: number; px: number; py: number } | null>(null);
+  const dragRef = useRef<{ x: number; y: number; px: number; py: number; pointerId: number } | null>(null);
   const zoomRef = useRef(1);
   const applyZoomRef = useRef<(nextRaw: number) => void>(() => {});
   const exportTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
@@ -197,6 +199,37 @@ export default function MapCanvas({
   const ch = Math.max(0, Math.floor(map.h * scale));
   const toX = (x: number) => ((x - map.x0) / map.cell) * scale;
   const toY = (y: number) => (map.h - (y - map.y0) / map.cell) * scale;
+
+  useLayoutEffect(() => {
+    if (!hover) {
+      setTtPos(null);
+      return;
+    }
+    const el = tooltipRef.current;
+    const ttW = el?.offsetWidth ?? 240;
+    const ttH = el?.offsetHeight ?? 64;
+    let left = hover.x + 14;
+    if (left + ttW > cw - 8) left = hover.x - 14 - ttW;
+    let top = hover.y + 10;
+    if (top + ttH > ch - 8) top = hover.y - 10 - ttH;
+    left = Math.max(8, Math.min(Math.max(8, cw - ttW - 8), left));
+    top = Math.max(8, Math.min(Math.max(8, ch - ttH - 8), top));
+    setTtPos({ left, top });
+  }, [hover, cw, ch]);
+
+  useEffect(() => {
+    if (zoom <= 1.001) {
+      setPan((p) => (p.x === 0 && p.y === 0 ? p : { x: 0, y: 0 }));
+      return;
+    }
+    const maxPanX = cw * (zoom - 1) * 0.55;
+    const maxPanY = ch * (zoom - 1) * 0.55;
+    setPan((p) => {
+      const nx = Math.max(-maxPanX, Math.min(maxPanX, p.x));
+      const ny = Math.max(-maxPanY, Math.min(maxPanY, p.y));
+      return nx === p.x && ny === p.y ? p : { x: nx, y: ny };
+    });
+  }, [cw, ch, zoom]);
 
   useEffect(() => {
     const cv = canvasRef.current;
@@ -405,6 +438,7 @@ export default function MapCanvas({
 
   function applyZoom(nextRaw: number) {
     const next = Math.max(1, Math.min(3.5, nextRaw));
+    zoomRef.current = next;
     setZoom(next);
     setPan((p) => clampPan(p.x, p.y, next));
     if (next <= 1.01) {
@@ -414,6 +448,7 @@ export default function MapCanvas({
   }
 
   function resetView() {
+    zoomRef.current = 1;
     setZoom(1);
     setPan({ x: 0, y: 0 });
     dragRef.current = null;
@@ -526,6 +561,7 @@ export default function MapCanvas({
     if (!cv) return;
     const handleWheel = (e: WheelEvent) => {
       if (!e.ctrlKey && !e.metaKey && zoomRef.current <= 1.001) return;
+      if (e.deltaY === 0) return;
       e.preventDefault();
       const factor = e.deltaY < 0 ? 1.18 : 1 / 1.18;
       applyZoomRef.current(zoomRef.current * factor);
@@ -541,8 +577,8 @@ export default function MapCanvas({
   }
 
   function onDown(e: React.PointerEvent<HTMLCanvasElement>) {
-    if (zoom <= 1.01) return;
-    dragRef.current = { x: e.clientX, y: e.clientY, px: pan.x, py: pan.y };
+    if (zoom <= 1.01 || e.button !== 0) return;
+    dragRef.current = { x: e.clientX, y: e.clientY, px: pan.x, py: pan.y, pointerId: e.pointerId };
     setDragging(true);
     e.currentTarget.setPointerCapture(e.pointerId);
   }
@@ -578,7 +614,10 @@ export default function MapCanvas({
     setHover(best ? { x: mx, y: my, tip: best.tip! } : null);
   }
 
-  function onUp() {
+  function onUp(e?: React.PointerEvent<HTMLCanvasElement>) {
+    if (e && dragRef.current != null && e.currentTarget.hasPointerCapture(dragRef.current.pointerId)) {
+      e.currentTarget.releasePointerCapture(dragRef.current.pointerId);
+    }
     dragRef.current = null;
     setDragging(false);
   }
@@ -628,7 +667,8 @@ export default function MapCanvas({
             onPointerMove={onMove}
             onPointerUp={onUp}
             onPointerCancel={onUp}
-            onMouseLeave={() => { dragRef.current = null; setDragging(false); setHover(null); }}
+            onLostPointerCapture={onUp}
+            onMouseLeave={() => setHover(null)}
             role="img"
             aria-label={`Map ${map.map} drawn from player positions, with overlays`}
           />
@@ -663,11 +703,12 @@ export default function MapCanvas({
           </div>
           {hover && (
             <div
+              ref={tooltipRef}
               className="tooltip"
               style={{
-                left: hover.x > cw - 240 ? Math.max(8, hover.x - 14) : hover.x + 14,
-                top: hover.y > ch - 84 ? Math.max(8, hover.y - 10) : hover.y + 10,
-                transform: `${hover.x > cw - 240 ? "translateX(-100%)" : "translateX(0)"} ${hover.y > ch - 84 ? "translateY(-100%)" : "translateY(0)"}`,
+                left: ttPos?.left ?? Math.max(8, Math.min(Math.max(8, cw - 248), hover.x + 14)),
+                top: ttPos?.top ?? Math.max(8, Math.min(Math.max(8, ch - 72), hover.y + 10)),
+                visibility: ttPos ? "visible" : "hidden",
               }}
             >
               {hover.tip.split("\n").map((l, i) => (
