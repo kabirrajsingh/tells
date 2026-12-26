@@ -1,6 +1,6 @@
 # TELLS — 2:45 Demo Video Cue Sheet (v4 Re-record)
 
-> **Status note:** The current YouTube upload **`https://youtu.be/XMIl3wAKX8c`** (2:37 v3) is currently **Unlisted** and predates the BO3 Veto Simulator, `H2HEdgeChart`, `Kill timing`, `Copy IGL callouts`, tactical map PNG export, formula-safe CSV export, and keyboard shortcuts. Use this cue sheet if re-recording v4 before **12 Jan 2027 11:00 PT** — and remember to flip the final submission video to **Public**.
+> **Status note:** The current YouTube upload **`https://youtu.be/XMIl3wAKX8c`** (2:37 v3) is currently **Unlisted** and predates the BO3 Veto Simulator, `H2HEdgeChart`, `Kill timing`, 5/5 tab brief export parity (`Copy utility brief`, `Copy Op brief`, `Copy IGL callouts`, `Copy PI brief`), tactical map PNG export, formula-safe CSV export, and keyboard shortcuts. Use this cue sheet if re-recording v4 before **12 Jan 2027 11:00 PT** — and remember to flip the final submission video to **Public**.
 
 Target runtime: **2:45** (leaves a 15-second cushion under the 3:00 cap). Read at a calm, conversational pace (~145 wpm). Every view uses **`?demo=1`** so zero non-Cloud9 team or player names appear on screen.
 
@@ -71,7 +71,7 @@ Target runtime: **2:45** (leaves a 15-second cushion under the 3:00 cap). Read a
   - `2:30–2:36`: Flash the Predictability Index scatter (`MapPIChart`) — highlight the +4.7 pp attack win-rate gap between Q1 least predictable and Q4 most predictable. Press `?` briefly for 1 second if you want a nod to keyboard shortcuts.
   - `2:36–2:45`: Cut to **`docs/img/qodana-ci.png`** with a subtle text overlay: `tells-c9.pages.dev · github.com/kabirrajsingh/tells (MIT) · Cloud9 × JetBrains 2026`.
 - **VO:**
-  > We turn the same lens back on Cloud9 with the Predictability Index — on attack, less predictable teams win 4.7 points more. Built with IntelliJ IDEA, Qodana at zero issues, 21 Python tests, and 12 web test suites — all green in CI. Links are below.
+  > We turn the same lens back on Cloud9 with the Predictability Index — on attack, less predictable teams win 4.7 points more. Built with IntelliJ IDEA, Qodana at zero issues, 21 Python tests, and 119 web tests across 12 files — all green in CI. Links are below.
 
 ---
 

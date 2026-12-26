@@ -941,4 +941,119 @@ describe("prep helpers", () => {
     assert.ok(md.includes("SecretAce smokes market before Cloud9 executes A on Ascent."));
     assert.equal(md.includes("\\"), false);
   });
+
+  it("escapes backslashes before pipes in mdCell so literal \\| never splits a GFM table row", () => {
+    const dirtyScout = {
+      ...opponentTeam,
+      name: "Alpha\\|One",
+      maps: {
+        ascent: opponentTeam.maps.ascent,
+        haven: opponentTeam.maps.haven,
+      },
+    };
+    const dirtyCmp = {
+      ...c9gcTeam,
+      name: "Beta\\|Two",
+      isC9: false,
+      maps: {
+        ascent: c9gcTeam.maps.ascent,
+        haven: c9gcTeam.maps.haven,
+      },
+    };
+    const md = buildPrepMarkdown(
+      dirtyScout,
+      Object.entries(dirtyScout.maps),
+      { demo: false, aliases: new Map() },
+      dirtyCmp,
+    );
+
+    const tableBlock = md.split("## Map Pool\n\n")[1].split("\n\n## Top Evidenced Cards")[0];
+    const tableLines = tableBlock.split("\n");
+    assert.equal(tableLines.length, 4);
+    assert.ok(tableLines[0].includes("| Beta\\\\\\|Two Δ |"));
+    // Count unescaped pipes (preceded by an even number of backslashes).
+    assert.equal((tableLines[0].match(/(?<!\\)(?:\\\\)*\|/g) ?? []).length, 8);
+  });
+
+  it("escapes inline Markdown/HTML metacharacters in live names and card text while keeping normal names untouched", () => {
+    const scout = {
+      ...opponentTeam,
+      name: "Alpha *Star*_1 `x` [a](b) <img src=x>",
+      players: [{ name: "P_1*`[x]<y>", rounds: 20, agents: ["omen"] }],
+      maps: {
+        ascent: {
+          ...opponentTeam.maps.ascent,
+          agents: [["omen", 20]],
+          cards: [
+            {
+              type: "tell",
+              side: "attacker",
+              text: "{player:0} pings *A*_fast `mid` [go] <b> on {map} vs {team}.",
+              k: 7,
+              n: 9,
+              strength: 2.0,
+              backtest: { k: 3, n: 4, rate: 0.75 },
+            },
+          ],
+        },
+      },
+    };
+    const cmp = {
+      ...c9gcTeam,
+      name: "Cloud9 *GC*_`[1]<z>\\",
+      isC9: true,
+      maps: {
+        ascent: c9gcTeam.maps.ascent,
+      },
+    };
+    const md = buildPrepMarkdown(scout, [["ascent", scout.maps.ascent]], { demo: false, aliases: new Map() }, cmp);
+
+    const expectedScout = "Alpha \\*Star\\*\\_1 \\`x\\` \\[a\\](b) \\<img src=x\\>";
+    const expectedCmp = "Cloud9 \\*GC\\*\\_\\`\\[1\\]\\<z\\>\\\\";
+    assert.ok(md.includes(`# Match Prep Dossier: ${expectedScout} vs ${expectedCmp}`));
+    assert.ok(md.includes(`## Head-to-Head Summary (${expectedCmp} vs ${expectedScout})`));
+    assert.ok(
+      md.includes(
+        `- **Tell (Attack · 7/9):** P\\_1\\*\\\`\\[x\\]\\<y\\> pings \\*A\\*\\_fast \\\`mid\\\` \\[go\\] \\<b\\> on Ascent vs ${expectedScout}. [Held 75% later · 3/4]`,
+      ),
+    );
+    assert.ok(md.includes("### Ascent (20 rounds · 2 maps)"));
+    assert.ok(md.includes("- Core agents: Omen 100%"));
+  });
+
+  it("excludes maps with missing wins from the overall round win rate denominator in buildPrepMarkdown", () => {
+    const partialScout = {
+      ...opponentTeam,
+      lowRateShare: 0,
+      maps: {
+        ascent: makeMap({ rounds: 20, wins: 12 }),
+        haven: makeMap({ rounds: 20, wins: 8 }),
+        split: makeMap({ rounds: 30, wins: undefined }),
+      },
+    };
+    const partialMd = buildPrepMarkdown(
+      partialScout,
+      Object.entries(partialScout.maps),
+      { demo: true, aliases },
+      null,
+    );
+    // 20/40 = 50% across the 2 maps that have wins (not 20/70 = 29%).
+    assert.ok(partialMd.includes("3 maps scouted · 70 rounds analysed · 50% overall round win rate (20/40) across 2 maps"));
+
+    const allMissing = {
+      ...opponentTeam,
+      lowRateShare: 0,
+      maps: {
+        split: makeMap({ rounds: 30, wins: undefined }),
+      },
+    };
+    const missingMd = buildPrepMarkdown(
+      allMissing,
+      Object.entries(allMissing.maps),
+      { demo: true, aliases },
+      null,
+    );
+    assert.ok(missingMd.includes("1 maps scouted · 30 rounds analysed"));
+    assert.equal(missingMd.includes("overall round win rate"), false);
+  });
 });

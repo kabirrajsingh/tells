@@ -312,6 +312,37 @@ function runSuite() {
   assert.equal(edgePlaced[0].y, 12);
   assert.equal(edgePlaced[1].y, ch - 12);
 
+  // Short canvas (ch = 20 < 24): maxY must not fall below minY (12)
+  const shortPlaced = placeReplayLabels(
+    [
+      {
+        text: "Short top",
+        x: 120,
+        y: 2,
+        color: "#ffe59e",
+        align: "left",
+        font: "600 10px ui-sans-serif, system-ui, sans-serif",
+        priority: 2,
+      },
+      {
+        text: "Short bottom",
+        x: 240,
+        y: 18,
+        color: "#4fe068",
+        align: "left",
+        font: "700 10px ui-sans-serif, system-ui, sans-serif",
+        priority: 1,
+      },
+    ],
+    [],
+    cw,
+    20,
+  );
+  for (const lbl of shortPlaced) {
+    assert.ok(lbl.y >= 12, `short-canvas label '${lbl.text}' y=${lbl.y} clamped below minY=12`);
+    assert.equal(lbl.y, 12);
+  }
+
   // 8d. C Plant label near a rectangular static site caption shifts vertically clear of [y - 10, y + 10]
   const captionObs = [{ x: 400, y: 220, r: 6, hw: 24, hh: 7 }];
   const placedNearCaption = placeReplayLabels(

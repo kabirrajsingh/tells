@@ -81,7 +81,7 @@ function ValidationChart({ rows }: { rows: ValidationEntry[] }) {
             {/* median dot */}
             <circle cx={sx(r.medianErrM)} cy={y + 2} r="5.5" fill={barCol} stroke="#0d1117" strokeWidth="1.5" />
             <text x={760 - right + 10} y={y + 4} fill="#e8edf3" fontSize="11.5" fontWeight="600">
-              {r.medianErrM.toFixed(1)}m <tspan fill="#5fd3b8">(−{Math.round(r.reductionPct)}%)</tspan>
+              {r.medianErrM.toFixed(1)}m <tspan fill="#5fd3b8">({fmtSigned(-Math.round(r.reductionPct))}%)</tspan>
             </text>
             <text x={760 - right + 10} y={y + 16} fill="#8b99ab" fontSize="10">
               {Math.round(r.zoneMatchPct)}% zone match
@@ -235,11 +235,11 @@ function PIWinRateChart({ data }: { data: Partial<Record<"attacker" | "defender"
           </g>
         );
       })}
-      <g transform={`translate(${w - 230}, 16)`}>
+      <g transform={`translate(${w - 262}, 16)`}>
         <circle cx="0" cy="0" r="4" fill="#e76624" />
         <text x="8" y="4" fill="#dce5f0" fontSize="11">Attack (r={atk ? fmtSigned(atk.r) : "–"})</text>
-        <circle cx="110" cy="0" r="4" fill="#338ced" />
-        <text x="118" y="4" fill="#dce5f0" fontSize="11">Defence (r={def ? fmtSigned(def.r) : "–"})</text>
+        <circle cx="132" cy="0" r="4" fill="#338ced" />
+        <text x="140" y="4" fill="#dce5f0" fontSize="11">Defence (r={def ? fmtSigned(def.r) : "–"})</text>
       </g>
     </svg>
   );
@@ -328,7 +328,16 @@ export default function Method() {
                   <td><strong>{r.medianErrM.toFixed(2)} m</strong></td>
                   <td>{r.p25ErrM.toFixed(1)}–{r.p75ErrM.toFixed(1)} m</td>
                   <td>{r.baselineErrM.toFixed(1)} m</td>
-                  <td className="err-cut">−{r.reductionPct.toFixed(1)}%</td>
+                  <td className="err-cut">
+                    {(() => {
+                      const red = Math.round(r.reductionPct * 10) / 10;
+                      return red > 0
+                        ? `−${red.toFixed(1)}%`
+                        : red < 0
+                          ? `+${Math.abs(red).toFixed(1)}%`
+                          : "0.0%";
+                    })()}
+                  </td>
                   <td><strong>{r.zoneMatchPct.toFixed(1)}%</strong></td>
                 </tr>
               ))}

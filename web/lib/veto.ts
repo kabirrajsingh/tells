@@ -36,6 +36,14 @@ export interface ResolvedVetoStep extends VetoStepDef {
 const mapTitle = (m: string) => m.charAt(0).toUpperCase() + m.slice(1);
 const pct = (k: number, n: number) => (n ? `${Math.round((100 * k) / n)}%` : "–");
 
+function mdInline(raw: string): string {
+  return String(raw ?? "")
+    .replace(/[\r\n]+/g, " ")
+    .replaceAll("\\", "\\\\")
+    .replace(/([*_`\[\]<>])/g, "\\$1")
+    .trim();
+}
+
 function fmtPp(pp: number): string {
   if (pp > 0) return `+${pp} pp`;
   if (pp < 0) return `−${Math.abs(pp)} pp`;
@@ -228,7 +236,9 @@ export function formatVetoMarkdown(
   scoutName: string,
 ): string[] {
   if (!steps.some((s) => s.map != null)) return [];
-  const lines: string[] = [`## BO3 Veto Plan (${compareName} vs ${scoutName})`, ""];
+  const cmpInline = mdInline(compareName);
+  const scoutInline = mdInline(scoutName);
+  const lines: string[] = [`## BO3 Veto Plan (${cmpInline} vs ${scoutInline})`, ""];
 
   const summaryParts: string[] = [];
   let pickNum = 0;
@@ -236,20 +246,21 @@ export function formatVetoMarkdown(
   for (const step of steps) {
     if (step.map == null) continue;
     const actorPrefix =
-      step.actor === "compare" ? compareName : step.actor === "scout" ? scoutName : "";
+      step.actor === "compare" ? cmpInline : step.actor === "scout" ? scoutInline : "";
     const header = step.action === "decider" ? "Decider" : `${actorPrefix} ${step.label}`;
+    const mapLabel = mdInline(mapTitle(step.map));
     const edge = step.entry ? ` (${fmtPp(step.entry.pp)})` : "";
     const sideNote =
       step.action !== "ban" && step.sideRec
-        ? ` — ${step.sideRec.chooser === "compare" ? compareName : scoutName} starts ${step.sideRec.side} (${step.sideRec.rationale})`
+        ? ` — ${step.sideRec.chooser === "compare" ? cmpInline : scoutInline} starts ${step.sideRec.side} (${mdInline(step.sideRec.rationale)})`
         : "";
-    lines.push(`${step.index + 1}. **${header}:** ${mapTitle(step.map)}${edge}${sideNote}`);
+    lines.push(`${step.index + 1}. **${header}:** ${mapLabel}${edge}${sideNote}`);
 
     if (step.action === "pick") {
       pickNum += 1;
-      summaryParts.push(`Map ${pickNum} ${mapTitle(step.map)}`);
+      summaryParts.push(`Map ${pickNum} ${mapLabel}`);
     } else if (step.action === "decider") {
-      summaryParts.push(`Decider ${mapTitle(step.map)}`);
+      summaryParts.push(`Decider ${mapLabel}`);
     }
   }
 

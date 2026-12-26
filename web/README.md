@@ -5,7 +5,7 @@ Next.js 16 static export. It reads the JSON aggregates in `public/data/` (writte
 ```bash
 npm install
 npm run dev        # http://localhost:3000  (?demo=1 hides non-Cloud9 names & plays synthetic 2D demo replay)
-npm test           # 12 Node test files (114 tests, 24 suites): callouts, data, demoReplay, exportMap, format, heat, middleware, prep, scouting, shortcuts, urlState, veto
+npm test           # 12 Node test files (119 tests, 24 suites): callouts, data, demoReplay, exportMap, format, heat, middleware, prep, scouting, shortcuts, urlState, veto
 npm run typecheck  # strict TypeScript check
 npm run build      # static site in out/
 npm run smoke      # zero-dep headless Chrome CDP E2E check (requires local public/data/ + npm run build: 10 views + 8 interactive/resilience flows, incl. Copy utility brief, Copy Op brief, Copy PI brief, Map PNG export, keyboard shortcuts & CSV export, with live CSP enforced + ?demo=1 privacy guard)

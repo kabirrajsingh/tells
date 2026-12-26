@@ -64,11 +64,15 @@ const sideWord = (s: Side) => (s === "attacker" ? "Attack" : "Defence");
 const pct = (k: number, n: number) => (n ? `${Math.round((100 * k) / n)}%` : "–");
 
 function mdCell(raw: string): string {
-  return String(raw ?? "").replace(/[\r\n]+/g, " ").replaceAll("|", "\\|").trim();
+  return String(raw ?? "").replace(/[\r\n]+/g, " ").replaceAll("\\", "\\\\").replaceAll("|", "\\|").trim();
 }
 
 function mdInline(raw: string): string {
-  return String(raw ?? "").replace(/[\r\n]+/g, " ").trim();
+  return String(raw ?? "")
+    .replace(/[\r\n]+/g, " ")
+    .replaceAll("\\", "\\\\")
+    .replace(/([*_`\[\]<>])/g, "\\$1")
+    .trim();
 }
 
 export function csvEscapeCell(value: string | number | null | undefined, neutralizeFormula = true): string {
@@ -312,8 +316,9 @@ export function buildPrepMarkdown(
   vetoMarkdownLines?: string[],
 ): string {
   const totalRounds = maps.reduce((s, [, d]) => s + d.evidence.all.rounds, 0);
-  const totalWins = maps.reduce((s, [, d]) => s + (d.evidence.all.wins ?? 0), 0);
-  const hasWins = maps.some(([, d]) => d.evidence.all.wins != null);
+  const winMaps = maps.filter(([, d]) => d.evidence.all.wins != null);
+  const wrRounds = winMaps.reduce((s, [, d]) => s + d.evidence.all.rounds, 0);
+  const wrWins = winMaps.reduce((s, [, d]) => s + (d.evidence.all.wins ?? 0), 0);
   const scoutName = teamName(team, ctx);
   const compareName = compareTeam ? teamName(compareTeam, ctx) : "";
   const scoutInline = mdInline(scoutName);
@@ -324,16 +329,16 @@ export function buildPrepMarkdown(
   const lines: string[] = [
     `# Match Prep Dossier: ${scoutInline}${compareTeam ? ` vs ${compareInline}` : ""}`,
     "",
-    `${maps.length} maps scouted · ${totalRounds} rounds analysed${hasWins ? ` · ${pct(totalWins, totalRounds)} overall round win rate (${totalWins}/${totalRounds})` : ""}${team.lowRateShare > 0 ? ` · ${Math.round(team.lowRateShare * 100)}% 1 Hz data` : ""}`,
+    `${maps.length} maps scouted · ${totalRounds} rounds analysed${wrRounds > 0 ? ` · ${pct(wrWins, wrRounds)} overall round win rate (${wrWins}/${wrRounds})${winMaps.length < maps.length ? ` across ${winMaps.length} maps` : ""}` : ""}${team.lowRateShare > 0 ? ` · ${Math.round(team.lowRateShare * 100)}% 1 Hz data` : ""}`,
     "",
   ];
   if (compareTeam && h2h) {
     const vetoParts: string[] = [];
     if (h2h.picks.length > 0) {
-      vetoParts.push(`Pick ${h2h.picks.map((e) => `${mapTitle(e.map)} (${fmtPp(e.pp)})`).join(", ")}`);
+      vetoParts.push(`Pick ${h2h.picks.map((e) => `${mdInline(mapTitle(e.map))} (${fmtPp(e.pp)})`).join(", ")}`);
     }
     if (h2h.bans.length > 0) {
-      vetoParts.push(`Ban ${h2h.bans.map((e) => `${mapTitle(e.map)} (${fmtPp(e.pp)})`).join(", ")}`);
+      vetoParts.push(`Ban ${h2h.bans.map((e) => `${mdInline(mapTitle(e.map))} (${fmtPp(e.pp)})`).join(", ")}`);
     }
     const vetoText =
       h2h.qualifiedCount === 0
@@ -347,14 +352,14 @@ export function buildPrepMarkdown(
       `- **Shared maps:** ${h2h.sharedCount} of ${maps.length} (${h2h.qualifiedCount} with ≥15 rds on both teams)`,
       `- **Best ${compareInline} edge (≥15 rds each):** ${
         h2h.bestEdge
-          ? `${mapTitle(h2h.bestEdge.map)} ${fmtPp(h2h.bestEdge.pp)} (${compareInline} ${pct(h2h.bestEdge.cmpWr.wins, h2h.bestEdge.cmpWr.rounds)} ${h2h.bestEdge.cmpWr.wins}/${h2h.bestEdge.cmpWr.rounds} vs ${scoutInline} ${pct(h2h.bestEdge.teamWr.wins, h2h.bestEdge.teamWr.rounds)} ${h2h.bestEdge.teamWr.wins}/${h2h.bestEdge.teamWr.rounds})`
+          ? `${mdInline(mapTitle(h2h.bestEdge.map))} ${fmtPp(h2h.bestEdge.pp)} (${compareInline} ${pct(h2h.bestEdge.cmpWr.wins, h2h.bestEdge.cmpWr.rounds)} ${h2h.bestEdge.cmpWr.wins}/${h2h.bestEdge.cmpWr.rounds} vs ${scoutInline} ${pct(h2h.bestEdge.teamWr.wins, h2h.bestEdge.teamWr.rounds)} ${h2h.bestEdge.teamWr.wins}/${h2h.bestEdge.teamWr.rounds})`
           : h2h.qualifiedCount === 0
             ? "Need ≥15 rds on both teams"
             : "None"
       }`,
       `- **Toughest for ${compareInline} (≥15 rds each):** ${
         h2h.worstEdge
-          ? `${mapTitle(h2h.worstEdge.map)} ${fmtPp(h2h.worstEdge.pp)} (${compareInline} ${pct(h2h.worstEdge.cmpWr.wins, h2h.worstEdge.cmpWr.rounds)} ${h2h.worstEdge.cmpWr.wins}/${h2h.worstEdge.cmpWr.rounds} vs ${scoutInline} ${pct(h2h.worstEdge.teamWr.wins, h2h.worstEdge.teamWr.rounds)} ${h2h.worstEdge.teamWr.wins}/${h2h.worstEdge.teamWr.rounds})`
+          ? `${mdInline(mapTitle(h2h.worstEdge.map))} ${fmtPp(h2h.worstEdge.pp)} (${compareInline} ${pct(h2h.worstEdge.cmpWr.wins, h2h.worstEdge.cmpWr.rounds)} ${h2h.worstEdge.cmpWr.wins}/${h2h.worstEdge.cmpWr.rounds} vs ${scoutInline} ${pct(h2h.worstEdge.teamWr.wins, h2h.worstEdge.teamWr.rounds)} ${h2h.worstEdge.teamWr.wins}/${h2h.worstEdge.teamWr.rounds})`
           : h2h.qualifiedCount === 0
             ? "Need ≥15 rds on both teams"
             : "None"
@@ -397,12 +402,12 @@ export function buildPrepMarkdown(
   lines.push("", "## Top Evidenced Cards", "");
   for (const [m, d] of maps) {
     const top3 = d.cards.filter((c) => c.type !== "predictability").slice(0, 3);
-    lines.push(`### ${mapTitle(m)} (${d.evidence.all.rounds} rounds · ${d.evidence.all.games} maps)`);
+    lines.push(`### ${mdInline(mapTitle(m))} (${d.evidence.all.rounds} rounds · ${d.evidence.all.games} maps)`);
     if (d.agents.length > 0) {
       lines.push(
         `- Core agents: ${d.agents
           .slice(0, 5)
-          .map(([ag, cnt]) => `${agentTitleInline(ag)} ${pct(cnt, d.evidence.all.rounds)}`)
+          .map(([ag, cnt]) => `${mdInline(agentTitleInline(ag))} ${pct(cnt, d.evidence.all.rounds)}`)
           .join(", ")}`,
       );
     }

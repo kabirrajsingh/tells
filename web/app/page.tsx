@@ -70,11 +70,13 @@ export default function Home() {
   const mapNameRef = useRef<string | null>(null);
   const preserveFocusOnceRef = useRef(false);
   const tabRefs = useRef<Partial<Record<Tab, HTMLButtonElement | null>>>({});
+  const tabsNavRef = useRef<HTMLElement>(null);
   const helpBtnRef = useRef<HTMLButtonElement>(null);
   const shortcutsCloseBtnRef = useRef<HTMLButtonElement>(null);
   const wasShortcutsOpenRef = useRef(false);
   const selectTabRef = useRef<(next: Tab) => void>(() => {});
   const linkTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const linkReqRef = useRef(0);
 
   useEffect(() => {
     mapNameRef.current = mapName;
@@ -82,9 +84,27 @@ export default function Home() {
 
   useEffect(() => {
     return () => {
-      if (linkTimerRef.current) clearTimeout(linkTimerRef.current);
+      linkReqRef.current += 1;
+      if (linkTimerRef.current) {
+        clearTimeout(linkTimerRef.current);
+        linkTimerRef.current = null;
+      }
     };
   }, []);
+
+  useEffect(() => {
+    if (!ready) return;
+    const nav = tabsNavRef.current;
+    const btn = tabRefs.current[tab];
+    if (!nav || !btn || nav.scrollWidth <= nav.clientWidth) return;
+    const navRect = nav.getBoundingClientRect();
+    const btnRect = btn.getBoundingClientRect();
+    if (btnRect.left < navRect.left) {
+      nav.scrollLeft -= navRect.left - btnRect.left;
+    } else if (btnRect.right > navRect.right) {
+      nav.scrollLeft += btnRect.right - navRect.right;
+    }
+  }, [tab, ready]);
 
   useEffect(() => {
     loadIndex()
@@ -312,15 +332,25 @@ export default function Home() {
   }
 
   async function copyCurrentLink() {
-    if (linkTimerRef.current) clearTimeout(linkTimerRef.current);
+    const reqId = ++linkReqRef.current;
+    if (linkTimerRef.current) {
+      clearTimeout(linkTimerRef.current);
+      linkTimerRef.current = null;
+    }
     try {
       if (!navigator.clipboard?.writeText) throw new Error("Clipboard API unavailable");
       await navigator.clipboard.writeText(window.location.href);
+      if (linkReqRef.current !== reqId) return;
       setLinkStatus("copied");
     } catch {
+      if (linkReqRef.current !== reqId) return;
       setLinkStatus("error");
     }
-    linkTimerRef.current = setTimeout(() => setLinkStatus("idle"), 2000);
+    linkTimerRef.current = setTimeout(() => {
+      if (linkReqRef.current !== reqId) return;
+      linkTimerRef.current = null;
+      setLinkStatus("idle");
+    }, 2000);
   }
 
   function openReplay(next: { id: string; title: string; initialT?: number }) {
@@ -648,20 +678,24 @@ export default function Home() {
     .filter(({ p }) => p.category === utilCat && (agentFilter === "all" || p.agent === agentFilter));
 
   const topOpponent = [...index.teams.filter((t) => t.c9gcOpponent)].sort((a, b) => byTotalRounds(b) - byTotalRounds(a))[0] ?? null;
-  const catAllChecked = index.placeables
+  const catPlaceables = index.placeables
     .map((p, i) => ({ p, i }))
-    .filter(({ p }) => p.category === utilCat)
-    .every(({ i }) => abilities.has(i));
+    .filter(({ p }) => p.category === utilCat);
+  const catPlaceablesCount = catPlaceables.length;
+  const catSelectedCount = catPlaceables.filter(({ i }) => abilities.has(i)).length;
+  const catAllChecked = catSelectedCount === catPlaceablesCount;
+  const isDefaultWindows =
+    windows.size === 3 &&
+    windows.has("buy") &&
+    windows.has("0-20") &&
+    windows.has("20-40");
   const hasNonDefaultUtilFilters =
     agentFilter !== "all" ||
     patchFilter !== "all" ||
     compFilter !== "all" ||
     player !== -1 ||
     outcomeFilter !== "all" ||
-    windows.size !== 3 ||
-    !windows.has("buy") ||
-    !windows.has("0-20") ||
-    !windows.has("20-40") ||
+    !isDefaultWindows ||
     !catAllChecked;
   const hasFocus = Boolean(focus && (focus.zones.length > 0 || focus.site != null));
   const tabItems: [Tab, string][] = [
@@ -1008,7 +1042,7 @@ export default function Home() {
       </aside>
 
       <main id="main-workspace" className="centre" tabIndex={-1}>
-        <nav className="tabs no-print" role="tablist" aria-label="Scouting views">
+        <nav ref={tabsNavRef} className="tabs no-print" role="tablist" aria-label="Scouting views">
           {tabItems.map(([id, label], idx) => (
             <button
               ref={(el) => { tabRefs.current[id] = el; }}
@@ -1157,6 +1191,13 @@ export default function Home() {
                     utilCat={utilCat}
                     activeFilterTags={[
                       agentFilter !== "all" ? agentTitle(agentFilter) : "",
+                      catSelectedCount < catPlaceablesCount ? `${catSelectedCount}/${catPlaceablesCount} abilities` : "",
+                      !isDefaultWindows
+                        ? (() => {
+                            const selectedWinLabels = WINDOWS.filter((w) => windows.has(w.id)).map((w) => w.label);
+                            return selectedWinLabels.length > 0 ? `Time: ${selectedWinLabels.join(", ")}` : "Time: none";
+                          })()
+                        : "",
                       patchFilter !== "all" ? `Patch ${patchFilter}` : "",
                       compFilter !== "all" ? compFilter : "",
                       player >= 0 ? playerName(team, player, ctx) : "",

@@ -346,20 +346,25 @@ export default function PrepDossier({
   const vetoSeq = useMemo(() => vetoSequenceForPoolSize(vetoPool.length), [vetoPool.length]);
   const maxEditable = Math.max(0, vetoSeq.length - 1);
 
+  const vetoPicksKey = vetoPicks.join(",");
+
   useEffect(() => {
     setVetoPicks([]);
-    copyReqRef.current += 1;
-    if (copyTimerRef.current) {
-      clearTimeout(copyTimerRef.current);
-      copyTimerRef.current = null;
-    }
-    setCopyStatus("idle");
     if (csvTimerRef.current) {
       clearTimeout(csvTimerRef.current);
       csvTimerRef.current = null;
     }
     setCsvStatus("idle");
   }, [team.id, activeCompareId]);
+
+  useEffect(() => {
+    copyReqRef.current += 1;
+    if (copyTimerRef.current) {
+      clearTimeout(copyTimerRef.current);
+      copyTimerRef.current = null;
+    }
+    setCopyStatus("idle");
+  }, [team.id, activeCompareId, vetoPicksKey, effectiveSortKey, sortDir]);
 
   useEffect(() => {
     if (!activeCompareTeam) return;
@@ -426,8 +431,9 @@ export default function PrepDossier({
   const hasLowSampleVeto = vetoPool.some((e) => e.lowSample);
 
   const totalRounds = maps.reduce((s, [, d]) => s + d.evidence.all.rounds, 0);
-  const totalWins = maps.reduce((s, [, d]) => s + (d.evidence.all.wins ?? 0), 0);
-  const hasWins = maps.some(([, d]) => d.evidence.all.wins != null);
+  const winMaps = maps.filter(([, d]) => d.evidence.all.wins != null);
+  const wrRounds = winMaps.reduce((s, [, d]) => s + d.evidence.all.rounds, 0);
+  const wrWins = winMaps.reduce((s, [, d]) => s + (d.evidence.all.wins ?? 0), 0);
   const scoutName = teamName(team, ctx);
   const compareName = activeCompareTeam ? teamName(activeCompareTeam, ctx) : "";
 
@@ -509,7 +515,9 @@ export default function PrepDossier({
           <h2>Match Prep Dossier: {scoutName}</h2>
           <p className="muted" style={{ margin: "2px 0 0" }}>
             {maps.length} maps scouted · {totalRounds} rounds analysed
-            {hasWins ? ` · ${pct(totalWins, totalRounds)} overall round win rate (${totalWins}/${totalRounds})` : ""}
+            {wrRounds > 0
+              ? ` · ${pct(wrWins, wrRounds)} overall round win rate (${wrWins}/${wrRounds})${winMaps.length < maps.length ? ` across ${winMaps.length} maps` : ""}`
+              : ""}
             {team.lowRateShare > 0 ? ` · ${Math.round(team.lowRateShare * 100)}% 1 Hz data` : ""}
           </p>
           <div className="print-only muted">

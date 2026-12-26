@@ -141,11 +141,26 @@ function startStaticServer(rootDir) {
 
     const ext = path.extname(filePath).toLowerCase();
     const contentType = MIME_TYPES[ext] ?? "application/octet-stream";
-    res.writeHead(200, {
-      "Content-Type": contentType,
-      "Content-Security-Policy": CSP_HEADER,
+    const stream = fs.createReadStream(filePath);
+    stream.on("error", () => {
+      if (!res.headersSent) {
+        res.writeHead(500, { "Content-Type": "text/plain; charset=utf-8" });
+        res.end("Internal Server Error");
+      } else {
+        res.destroy();
+      }
     });
-    fs.createReadStream(filePath).pipe(res);
+    stream.once("open", () => {
+      if (res.destroyed) {
+        stream.destroy();
+        return;
+      }
+      res.writeHead(200, {
+        "Content-Type": contentType,
+        "Content-Security-Policy": CSP_HEADER,
+      });
+      stream.pipe(res);
+    });
   });
 
   return new Promise((resolve, reject) => {
@@ -398,6 +413,8 @@ async function removeTempDir(dir) {
   }
 }
 
+let activePrivacy = null;
+
 async function main() {
   if (typeof WebSocket !== "function") {
     console.error("[FAIL] Global WebSocket is unavailable. Use Node 22+ to run smoke-cdp.mjs.");
@@ -454,6 +471,7 @@ async function main() {
       ? JSON.parse(fs.readFileSync(prepCompareDocPath, "utf8"))
       : null;
   const privacy = buildPrivacyGuard(indexDoc, [defaultTeamDoc, prepCompareDoc]);
+  activePrivacy = privacy;
 
   let chromePath;
   try {
@@ -582,6 +600,7 @@ async function main() {
       httpErrors: [],
       networkFailures: [],
     };
+    const requestUrls = new Map();
     const resetBucket = () => {
       bucket = {
         consoleErrors: [],
@@ -590,6 +609,7 @@ async function main() {
         httpErrors: [],
         networkFailures: [],
       };
+      requestUrls.clear();
     };
 
     const reactWarnRe =
@@ -625,7 +645,6 @@ async function main() {
       }
     });
 
-    const requestUrls = new Map();
     cdp.on("Network.requestWillBeSent", (params) => {
       if (params.requestId && params.request?.url) {
         requestUrls.set(params.requestId, params.request.url);
@@ -1253,6 +1272,12 @@ async function main() {
             `typeof window.__lastClipboardText === "string" && window.__lastClipboardText.trim().length > 0`,
             4000,
           );
+          if (copiedOk) {
+            await waitFor(
+              `(document.querySelector("#panel-tells .copy-tells-btn")?.textContent?.trim() ?? "") === "Copied!"`,
+              500,
+            );
+          }
           const copyBtnState = await cdp.eval(
             `document.querySelector("#panel-tells .copy-tells-btn")?.textContent?.trim() ?? ""`,
           );
@@ -1262,7 +1287,14 @@ async function main() {
             issues.push("clipboard stub did not receive non-empty callout text");
           } else {
             if (copyBtnState !== "Copied!") {
-              issues.push(`expected Copy button to read "Copied!", got ${JSON.stringify(copyBtnState)}`);
+              issues.push(
+                `expected Copy button to read "Copied!", got ${JSON.stringify(privacy.redact(copyBtnState))}`,
+              );
+            }
+            if (!clipText.startsWith(defaultTeamAlias)) {
+              issues.push(
+                `Tells callouts clipboard text did not start with ${JSON.stringify(defaultTeamAlias)} (len=${clipText.length})`,
+              );
             }
             const clipLeaks = privacy.findLeaks(clipText);
             privacyScopesChecked += 1;
@@ -1649,7 +1681,9 @@ async function main() {
 }
 
 main().catch((err) => {
-  console.error(`[FAIL] Fatal error: ${err?.message ?? err}`);
+  const rawMessage = err?.message ?? String(err);
+  const safeMessage = activePrivacy ? activePrivacy.redact(rawMessage) : rawMessage;
+  console.error(`[FAIL] Fatal error: ${safeMessage}`);
   console.log("TOTAL_FAILURES=1");
   process.exit(1);
 });

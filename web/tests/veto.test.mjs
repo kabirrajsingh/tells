@@ -357,4 +357,36 @@ describe("veto planner helpers", () => {
     assert.equal(afterUndo[6].action, "decider");
     assert.equal(afterUndo[6].map, null);
   });
+
+  it("collapses newlines and escapes Markdown metacharacters in formatVetoMarkdown while keeping normal names clean", () => {
+    const scoutMaps = {
+      haven: makeMap({ rounds: 40, wins: 20, atkRounds: 20, atkWins: 14, defRounds: 20, defWins: 6 }),
+      ascent: makeMap({ rounds: 40, wins: 20, atkRounds: 20, atkWins: 10, defRounds: 20, defWins: 10 }),
+      sunset: makeMap({ rounds: 40, wins: 20, atkRounds: 20, atkWins: 8, defRounds: 20, defWins: 12 }),
+    };
+    const cmpMaps = {
+      haven: makeMap({ rounds: 40, wins: 24, atkRounds: 20, atkWins: 12, defRounds: 20, defWins: 12 }),
+      ascent: makeMap({ rounds: 40, wins: 16, atkRounds: 20, atkWins: 6, defRounds: 20, defWins: 10 }),
+      sunset: makeMap({ rounds: 40, wins: 20, atkRounds: 20, atkWins: 10, defRounds: 20, defWins: 10 }),
+    };
+    const pool = buildVetoPool(Object.entries(scoutMaps), makeTeam("cmp", "cmp", true, cmpMaps));
+    const steps = resolveVetoSteps(pool, ["haven", "ascent"], scoutMaps, cmpMaps);
+
+    const dirtyLines = formatVetoMarkdown(
+      steps,
+      "Cmp\r\n*Team*_`[1]`<x>\\",
+      "Scout\n**Evil**_`[2]`<y>",
+    );
+    const expCmp = "Cmp \\*Team\\*\\_\\`\\[1\\]\\`\\<x\\>\\\\";
+    const expScout = "Scout \\*\\*Evil\\*\\*\\_\\`\\[2\\]\\`\\<y\\>";
+    assert.equal(dirtyLines[0], `## BO3 Veto Plan (${expCmp} vs ${expScout})`);
+    assert.ok(dirtyLines[2].startsWith(`1. **${expCmp} Pick 1:** Haven (+10 pp) — ${expScout} starts ATK (`));
+    assert.ok(dirtyLines[3].startsWith(`2. **${expScout} Pick 1:** Ascent (−10 pp) — ${expCmp} starts DEF (`));
+    assert.ok(dirtyLines[4].startsWith(`3. **Decider:** Sunset (0 pp) — ${expCmp} starts DEF (`));
+    assert.equal(dirtyLines.some((line) => line.includes("\n") || line.includes("\r")), false);
+
+    const cleanLines = formatVetoMarkdown(steps, "Cloud9 GC", "Opponent A");
+    assert.equal(cleanLines[0], "## BO3 Veto Plan (Cloud9 GC vs Opponent A)");
+    assert.equal(cleanLines.some((line) => line.includes("\\")), false);
+  });
 });

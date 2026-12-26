@@ -56,7 +56,7 @@ export function placeReplayLabels(
   const minX = 6;
   const maxX = Math.max(minX, cw - 6);
   const minY = 12;
-  const maxY = ch - 12;
+  const maxY = Math.max(minY, ch - 12);
   const h = 12;
   const halfH = h / 2;
 

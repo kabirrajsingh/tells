@@ -522,6 +522,7 @@ export function OperatorPanel({
       headerLabel: `${teamName(team, ctx)} · ${mapTitle(map.map)} ${sideWord(side)}`,
       opRounds: opSum.opRounds,
       totalRounds: opSum.totalRounds,
+      totalHolds: op.opRounds,
       duelWon: op.firstDuels.won,
       duelTotal: op.firstDuels.n,
       shiftLabel,
@@ -646,7 +647,7 @@ export function OperatorPanel({
               key={z.zone}
               k={z.k}
               n={w.rounds}
-              label={map.zones[z.zone]?.name}
+              label={map.zones[z.zone]?.name ?? `Zone ${z.zone}`}
               active={activeZones?.includes(z.zone)}
               onClick={onZone ? () => onZone(z.zone) : undefined}
             />
@@ -867,8 +868,8 @@ export function TellsPanel({
 function habitLabel(h: Habit, team: TeamDoc, map: DecodedMap, ctx: NameCtx) {
   if (h.kind === "plant") return `Plant site: ${map.sites[h.top]?.name ?? "?"} Site`;
   const who = `${agentTitle(h.agent)} (${playerName(team, h.player, ctx)})`;
-  if (h.kind === "placeable") return `${who}: ${h.ability} → ${map.zones[h.top]?.name}`;
-  return `${who}: early set-up → ${map.zones[h.top]?.name}`;
+  if (h.kind === "placeable") return `${who}: ${h.ability} → ${map.zones[h.top]?.name ?? `Zone ${h.top}`}`;
+  return `${who}: early set-up → ${map.zones[h.top]?.name ?? `Zone ${h.top}`}`;
 }
 
 interface ScatterPoint {
@@ -1074,8 +1075,11 @@ export function PredictPanel({
       clearTimeout(piCopyTimerRef.current);
       piCopyTimerRef.current = null;
     }
+    const headerLabel = `${teamName(team, ctx)} · ${mapTitle(mapName)}${
+      side !== "both" ? ` · ${sideWord(side)} habits` : ""
+    }${side === "both" && habitRows.length > 6 ? " (top 6 habits)" : ""}`;
     const text = buildPredictBrief({
-      headerLabel: `${teamName(team, ctx)} · ${mapTitle(mapName)}`,
+      headerLabel,
       defPi: tm.pi.defender ?? null,
       atkPi: tm.pi.attacker ?? null,
       habits: habitRows.slice(0, 6).map(({ s, h }) => ({
@@ -1117,7 +1121,7 @@ export function PredictPanel({
                     {p.percentile != null && <div className="pi-marker" style={{ left: `${p.percentile * 100}%` }} />}
                   </div>
                   <div className="pi-note">
-                    {p.percentile != null
+                    {p.percentile != null && p.of != null
                       ? p.percentile >= 0.5
                         ? `more predictable than ${Math.floor(p.percentile * 100)}% of ${p.of} profiles`
                         : `less predictable than ${Math.floor((1 - p.percentile) * 100)}% of ${p.of} profiles`
