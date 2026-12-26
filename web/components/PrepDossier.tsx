@@ -248,6 +248,8 @@ export default function PrepDossier({
 
   const isControlled = onCompareChange !== undefined;
   const activeCompareId = isControlled ? (compareId ?? null) : localCompareId;
+  const activeCompareTeam =
+    compareTeam && compareTeam.id === activeCompareId ? compareTeam : null;
   const setCompareSelection = (next: string | null) => {
     if (onCompareChange) onCompareChange(next);
     else setLocalCompareId(next);
@@ -311,39 +313,44 @@ export default function PrepDossier({
 
   const showAllTeamsSelect = (allTeams?.length ?? 0) > 1 && selectableAllTeams.length > 0;
 
-  const effectiveSortKey: SortKey = sortKey === "edge" && !compareTeam ? "rounds" : sortKey;
+  const effectiveSortKey: SortKey = sortKey === "edge" && !activeCompareTeam ? "rounds" : sortKey;
 
   const maps = useMemo(() => {
     return Object.entries(team.maps).sort((a, b) => {
-      const av = sortMetric(a[1], effectiveSortKey, compareTeam?.maps[a[0]]);
-      const bv = sortMetric(b[1], effectiveSortKey, compareTeam?.maps[b[0]]);
+      const av = sortMetric(a[1], effectiveSortKey, activeCompareTeam?.maps[a[0]]);
+      const bv = sortMetric(b[1], effectiveSortKey, activeCompareTeam?.maps[b[0]]);
       if (av == null && bv == null) return b[1].evidence.all.rounds - a[1].evidence.all.rounds;
       if (av == null) return 1;
       if (bv == null) return -1;
       const diff = sortDir === "desc" ? bv - av : av - bv;
       return diff !== 0 ? diff : b[1].evidence.all.rounds - a[1].evidence.all.rounds;
     });
-  }, [team.maps, effectiveSortKey, sortDir, compareTeam]);
+  }, [team.maps, effectiveSortKey, sortDir, activeCompareTeam]);
 
   const h2h = useMemo(() => {
-    if (!compareTeam) return null;
-    return computeH2HSummary(maps, compareTeam);
-  }, [compareTeam, maps]);
+    if (!activeCompareTeam) return null;
+    return computeH2HSummary(maps, activeCompareTeam);
+  }, [activeCompareTeam, maps]);
 
   const edgeSeries = useMemo(
-    () => (compareTeam ? buildH2HEdgeSeries(maps, compareTeam) : []),
-    [compareTeam, maps],
+    () => (activeCompareTeam ? buildH2HEdgeSeries(maps, activeCompareTeam) : []),
+    [activeCompareTeam, maps],
   );
 
   const vetoPool = useMemo(
-    () => (compareTeam ? buildVetoPool(maps, compareTeam) : []),
-    [compareTeam, maps],
+    () => (activeCompareTeam ? buildVetoPool(maps, activeCompareTeam) : []),
+    [activeCompareTeam, maps],
   );
   const vetoSeq = useMemo(() => vetoSequenceForPoolSize(vetoPool.length), [vetoPool.length]);
   const maxEditable = Math.max(0, vetoSeq.length - 1);
 
   useEffect(() => {
     setVetoPicks([]);
+    if (copyTimerRef.current) {
+      clearTimeout(copyTimerRef.current);
+      copyTimerRef.current = null;
+    }
+    setCopyStatus("idle");
     if (csvTimerRef.current) {
       clearTimeout(csvTimerRef.current);
       csvTimerRef.current = null;
@@ -352,7 +359,7 @@ export default function PrepDossier({
   }, [team.id, activeCompareId]);
 
   useEffect(() => {
-    if (!compareTeam || compareTeam.id !== activeCompareId) return;
+    if (!activeCompareTeam) return;
     if (vetoPool.length < 3) {
       setVetoPicks((cur) => (cur.length === 0 ? cur : []));
       if (onVetoParamChange && vetoParam != null) {
@@ -381,14 +388,14 @@ export default function PrepDossier({
     } else if (onVetoParamChange) {
       setVetoPicks((cur) => (cur.length === 0 ? cur : []));
     }
-  }, [vetoParam, compareTeam, activeCompareId, vetoPool, maxEditable, onVetoParamChange]);
+  }, [vetoParam, activeCompareTeam, vetoPool, maxEditable, onVetoParamChange]);
 
   const resolvedVeto = useMemo(
     () =>
-      compareTeam && vetoSeq.length > 0
-        ? resolveVetoSteps(vetoPool, vetoPicks, team.maps, compareTeam.maps)
+      activeCompareTeam && vetoSeq.length > 0
+        ? resolveVetoSteps(vetoPool, vetoPicks, team.maps, activeCompareTeam.maps)
         : [],
-    [compareTeam, vetoSeq.length, vetoPool, vetoPicks, team.maps],
+    [activeCompareTeam, vetoSeq.length, vetoPool, vetoPicks, team.maps],
   );
   const seriesSteps = useMemo(() => {
     let pickNum = 0;
@@ -419,7 +426,7 @@ export default function PrepDossier({
   const totalWins = maps.reduce((s, [, d]) => s + (d.evidence.all.wins ?? 0), 0);
   const hasWins = maps.some(([, d]) => d.evidence.all.wins != null);
   const scoutName = teamName(team, ctx);
-  const compareName = compareTeam ? teamName(compareTeam, ctx) : "";
+  const compareName = activeCompareTeam ? teamName(activeCompareTeam, ctx) : "";
 
   function toggleSort(key: SortKey) {
     if (effectiveSortKey === key) {
@@ -442,10 +449,10 @@ export default function PrepDossier({
 
   async function copyMarkdownBrief() {
     const vetoLines =
-      compareTeam && resolvedVeto.length > 0
+      activeCompareTeam && resolvedVeto.length > 0
         ? formatVetoMarkdown(resolvedVeto, compareName, scoutName)
         : undefined;
-    const markdown = buildPrepMarkdown(team, maps, ctx, compareTeam, vetoLines);
+    const markdown = buildPrepMarkdown(team, maps, ctx, activeCompareTeam, vetoLines);
 
     if (copyTimerRef.current) clearTimeout(copyTimerRef.current);
     try {
@@ -462,8 +469,8 @@ export default function PrepDossier({
     if (csvTimerRef.current) clearTimeout(csvTimerRef.current);
     let a: HTMLAnchorElement | null = null;
     try {
-      const csv = buildPrepCsv(team, maps, ctx, compareTeam);
-      const filename = buildPrepCsvFilename(scoutName, compareTeam ? compareName : null);
+      const csv = buildPrepCsv(team, maps, ctx, activeCompareTeam);
+      const filename = buildPrepCsvFilename(scoutName, activeCompareTeam ? compareName : null);
       a = document.createElement("a");
       a.download = filename;
       a.href = `data:text/csv;charset=utf-8,${encodeURIComponent(csv)}`;
@@ -541,7 +548,7 @@ export default function PrepDossier({
             type="button"
             className="btn"
             aria-label="Export map pool as CSV"
-            disabled={maps.length === 0}
+            disabled={maps.length === 0 || compareLoading}
             onClick={exportCsv}
           >
             {csvStatus === "done" ? "CSV saved" : csvStatus === "error" ? "CSV failed" : "Export CSV"}
@@ -553,7 +560,12 @@ export default function PrepDossier({
                 ? "Could not export map pool CSV."
                 : ""}
           </span>
-          <button type="button" className="btn" onClick={copyMarkdownBrief}>
+          <button
+            type="button"
+            className="btn"
+            disabled={maps.length === 0 || compareLoading}
+            onClick={copyMarkdownBrief}
+          >
             {copyStatus === "copied" ? "Copied!" : copyStatus === "error" ? "Copy failed" : "Copy Markdown Brief"}
           </button>
           <span className="sr-only" role="status" aria-live="polite">
@@ -573,7 +585,7 @@ export default function PrepDossier({
         <p className="empty">No maps recorded for this team yet.</p>
       ) : (
         <>
-          {compareTeam && h2h && (
+          {activeCompareTeam && h2h && (
             <div className="prep-h2h-strip" aria-label={`Head-to-head summary: ${compareName} vs ${scoutName}`}>
               <div className="prep-h2h-item">
                 <span className="prep-h2h-label">Shared maps</span>
@@ -653,7 +665,7 @@ export default function PrepDossier({
             </div>
           )}
 
-          {compareTeam && edgeSeries.length >= 2 && (
+          {activeCompareTeam && edgeSeries.length >= 2 && (
             <H2HEdgeChart
               series={edgeSeries}
               compareName={compareName}
@@ -662,7 +674,7 @@ export default function PrepDossier({
             />
           )}
 
-          {compareTeam && vetoSeq.length > 0 && (
+          {activeCompareTeam && vetoSeq.length > 0 && (
             <section
               className={vetoPicks.length === 0 ? "veto-board no-print" : "veto-board"}
               aria-label={`BO3 Veto Simulator: ${compareName} vs ${scoutName}`}
@@ -842,7 +854,7 @@ export default function PrepDossier({
                 </button>
                 <span className="print-only">DEF PI</span>
               </th>
-              {compareTeam && (
+              {activeCompareTeam && (
                 <th aria-sort={ariaSortFor("edge")}>
                   <button
                     type="button"
@@ -862,9 +874,9 @@ export default function PrepDossier({
             {maps.map(([m, d]) => {
               const atkW = d.evidence.attacker.wins;
               const defW = d.evidence.defender.wins;
-              const edge = compareTeam ? edgePp(d, compareTeam.maps[m]) : null;
+              const edge = activeCompareTeam ? edgePp(d, activeCompareTeam.maps[m]) : null;
               const smallSample = Boolean(edge?.lowSample);
-              const tag = compareTeam ? vetoTag(edge) : null;
+              const tag = activeCompareTeam ? vetoTag(edge) : null;
               return (
                 <tr key={m}>
                   <td><strong>{mapTitle(m)}</strong></td>
@@ -877,7 +889,7 @@ export default function PrepDossier({
                   </td>
                   <td>{d.pi.attacker ? <span className="pill">{Math.round(d.pi.attacker.value * 100)}</span> : "–"}</td>
                   <td>{d.pi.defender ? <span className="pill">{Math.round(d.pi.defender.value * 100)}</span> : "–"}</td>
-                  {compareTeam && (
+                  {activeCompareTeam && (
                     <td
                       className={edgeClass(edge)}
                       title={smallSample ? "Small sample (<15 rounds on one team)" : undefined}

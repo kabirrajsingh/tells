@@ -33,7 +33,7 @@ export interface PlacedReplayLabel extends ReplayLabelInput {
 export function cleanPlantSite(label: string): string {
   const cleaned = label
     .trim()
-    .replace(/^plant\s+/i, "")
+    .replace(/^(?:(?:plant|site)\s+)+/i, "")
     .replace(/(?:\s+(?:site|plant))+$/i, "")
     .trim();
   if (!cleaned || /^(?:plant|site)$/i.test(cleaned)) return "";

@@ -17,6 +17,8 @@ function clampBannerText(raw: string, max: number): string {
 export function exportSlug(raw: string): string {
   const slug = raw
     .toLowerCase()
+    .normalize("NFKD")
+    .replace(/[\u0300-\u036f]/g, "")
     .replace(/[^a-z0-9]+/g, "-")
     .replace(/^-+|-+$/g, "");
   return slug || "tells";

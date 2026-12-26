@@ -485,13 +485,22 @@ async function main() {
       .toLowerCase()
       .replace(/[^a-z0-9]+/g, "-")
       .replace(/^-+|-+$/g, "") || "tells";
+  const alphaLabel = (i) => {
+    let s = "";
+    let n = i + 1;
+    while (n > 0) {
+      const r = (n - 1) % 26;
+      s = String.fromCharCode(65 + r) + s;
+      n = Math.floor((n - 1) / 26);
+    }
+    return s;
+  };
   let defaultTeamAlias = "Opponent";
   {
     let n = 0;
     for (const t of indexDoc.teams ?? []) {
       if (t.isC9) continue;
-      const letter = n < 26 ? String.fromCharCode(65 + n) : String(n + 1);
-      const alias = `Opponent ${letter}`;
+      const alias = `Opponent ${alphaLabel(n)}`;
       n += 1;
       if (t.id === defaultTeamId) {
         defaultTeamAlias = alias;
@@ -1086,9 +1095,9 @@ async function main() {
       }
     }
 
-    // Flow 4: Veto Simulator Auto-suggest BO3 -> single-click Undo -> Reset
+    // Flow 4: Veto Simulator Auto-suggest BO3 -> single-click Undo -> Reset & CSV export
     {
-      const label = "Flow 4/8: Veto Simulator Auto / Undo / Reset";
+      const label = "Flow 4/8: Veto Simulator Auto / Undo / Reset & CSV export";
       const loaded = await navigateAndWait(
         `/?demo=1&tab=prep&cmp=${encodeURIComponent(prepCmpId)}`,
         `Boolean(document.querySelector("#panel-prep .veto-board"))`,
@@ -1440,7 +1449,7 @@ async function main() {
       }
     }
 
-    // Flow 8: Aggregate privacy verification across all ?demo=1 views + clipboard + PNG export + shortcuts
+    // Flow 8: Aggregate privacy verification across all ?demo=1 views + clipboard + CSV export + PNG export + shortcuts
     {
       const label = "Flow 8/8: ?demo=1 privacy guard";
       if (totalPrivacyLeaks > 0) {

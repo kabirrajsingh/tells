@@ -21,6 +21,7 @@ npm run smoke      # zero-dep headless Chrome CDP E2E check (requires local publ
 - `components/RoundReplay.tsx`: accessible 2D Tell Round Replay modal with focus trap, arrow-key timeline scrubbing, `cleanPlantSite` real/synthetic plant-site normalization, and `placeReplayLabels` collision avoidance (incl. rectangular site-label obstacles) (live replays behind judge login; synthetic in `?demo=1`)
 - `lib/data.ts`: cached JSON + base64 binary map loader (`clearDataCache()` exported for test isolation)
 - `lib/demoReplay.ts`: deterministic, zero-GRID-data synthetic tactical execute generator for `?demo=1`
+- `lib/exportMap.ts`: pure helpers for tactical map PNG export filenames (`buildMapExportFilename`, `exportSlug`) and dark-banner title/subtitle clamping (`composeExportBanner`)
 - `lib/prep.ts`: extracted pure helpers for the Match Prep Dossier
 - `lib/scouting.ts`: extracted pure scouting panel helpers (incl. `summarizeOperatorSide` with `byBuy` Op-round accuracy for double-Op rounds)
 - `lib/shortcuts.ts`: pure coach keyboard shortcut helpers (`1`–`5` tabs, `D` demo names toggle, `?` shortcuts dialog with Escape/focus restore)

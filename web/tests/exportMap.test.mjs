@@ -17,7 +17,8 @@ describe("exportSlug", () => {
   it("collapses spaces, punctuation, slashes, and unicode runs", () => {
     assert.equal(exportSlug("Team / A & B (Pro)"), "team-a-b-pro");
     assert.equal(exportSlug("Ascent___Def::v2!"), "ascent-def-v2");
-    assert.equal(exportSlug("Café — Équipe ★ 1"), "caf-quipe-1");
+    assert.equal(exportSlug("Café — Équipe ★ 1"), "cafe-equipe-1");
+    assert.equal(exportSlug("Équipe Alpha"), "equipe-alpha");
   });
 
   it("trims leading and trailing dashes", () => {

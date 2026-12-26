@@ -256,7 +256,9 @@ describe("prep helpers", () => {
     assert.ok(md.includes("# Match Prep Dossier: Opponent A vs Cloud9 GC"));
     assert.ok(md.includes("4 maps scouted · 75 rounds analysed · 48% overall round win rate (36/75) · 50% 1 Hz data"));
     assert.ok(md.includes("## Head-to-Head Summary (Cloud9 GC vs Opponent A)"));
-    assert.ok(md.includes("- **Shared maps:** 3 of 4"));
+    assert.ok(md.includes("- **Shared maps:** 3 of 4 (2 with ≥15 rds on both teams)"));
+    assert.ok(md.includes("### Ascent (20 rounds · 2 maps)"));
+    assert.equal(md.includes("Core agents:"), false);
     assert.ok(md.includes("- **Best Cloud9 GC edge (≥15 rds each):** Ascent +14 pp (Cloud9 GC 64% 16/25 vs Opponent A 50% 10/20)"));
     assert.ok(md.includes("- **Toughest for Cloud9 GC (≥15 rds each):** Haven −16 pp (Cloud9 GC 40% 10/25 vs Opponent A 56% 14/25)"));
     assert.ok(md.includes("| Map | Sample | ATK WR | DEF WR | ATK PI | DEF PI | Cloud9 GC Δ |"));
@@ -362,6 +364,27 @@ describe("prep helpers", () => {
     assert.ok(md.includes("HiddenDuel places turret mid on Ascent."));
     assert.equal(md.includes("Head-to-Head Summary"), false);
     assert.ok(md.includes("| Map | Sample | ATK WR | DEF WR | ATK PI | DEF PI |"));
+  });
+
+  it("includes map counts and top-5 core agent percentages directly under each map heading when agents exist", () => {
+    const withAgents = {
+      ...opponentTeam.maps.ascent,
+      agents: [
+        ["omen", 20],
+        ["kay/o", 18],
+        ["jett", 16],
+        ["sova", 14],
+        ["killjoy", 12],
+        ["cypher", 2],
+      ],
+    };
+    const md = buildPrepMarkdown(opponentTeam, [["ascent", withAgents]], { demo: true, aliases }, null);
+    assert.ok(
+      md.includes(
+        "### Ascent (20 rounds · 2 maps)\n- Core agents: Omen 100%, KAY/O 90%, Jett 80%, Sova 70%, Killjoy 60%",
+      ),
+    );
+    assert.equal(md.includes("Cypher"), false);
   });
 
   it("populates computeH2HSummary picks and bans sorted by edge strength with tie-breaking and boundary/sample exclusions", () => {
@@ -688,6 +711,9 @@ describe("prep helpers", () => {
     assert.equal(csvEscapeCell("  =1+1"), "'  =1+1");
     assert.equal(csvEscapeCell("\t=1+1"), "'\t=1+1");
     assert.equal(csvEscapeCell("\r=1+1"), '"\'\r=1+1"');
+    assert.equal(csvEscapeCell("\u200b=1+1"), "'\u200b=1+1");
+    assert.equal(csvEscapeCell("|=cmd"), "'|=cmd");
+    assert.equal(csvEscapeCell("\ufeff  +1"), "'\ufeff  +1");
 
     // Numeric strings / numbers remain clean when neutralization is disabled (or non-string)
     assert.equal(csvEscapeCell(-16, false), "-16");
@@ -707,6 +733,7 @@ describe("prep helpers", () => {
       "tells-team-1-eu-vs-c9-gc-2026-map-pool.csv",
     );
     assert.equal(buildPrepCsvFilename("!!!", null), "tells-tells-map-pool.csv");
+    assert.equal(buildPrepCsvFilename("Équipe Alpha"), "tells-equipe-alpha-map-pool.csv");
     assert.equal(buildPrepCsvFilename("Opponent B", ""), "tells-opponent-b-map-pool.csv");
     const redactedName = buildPrepCsvFilename("Opponent A", "Cloud9 GC");
     assert.equal(redactedName.includes("alpha"), false);

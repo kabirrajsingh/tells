@@ -66,12 +66,11 @@ const pct = (k: number, n: number) => (n ? `${Math.round((100 * k) / n)}%` : "�
 export function csvEscapeCell(value: string | number | null | undefined, neutralizeFormula = true): string {
   if (value == null) return "";
   let s = String(value);
-  if (
-    neutralizeFormula &&
-    typeof value === "string" &&
-    (/^[=+\-@\t\r]/.test(s) || /^[=+\-@\t\r]/.test(s.trimStart()))
-  ) {
-    s = "'" + s;
+  if (neutralizeFormula && typeof value === "string") {
+    const check = s.replace(/[\u200b-\u200f\ufeff]/g, "");
+    if (/^[=+\-@|\t\r]/.test(check) || /^[=+\-@|\t\r]/.test(check.trimStart())) {
+      s = "'" + s;
+    }
   }
   return /[",\r\n]/.test(s) ? `"${s.replaceAll('"', '""')}"` : s;
 }
@@ -80,6 +79,8 @@ export function buildPrepCsvFilename(teamLabel: string, compareLabel?: string | 
   const slug = (raw: string) =>
     String(raw ?? "")
       .toLowerCase()
+      .normalize("NFKD")
+      .replace(/[\u0300-\u036f]/g, "")
       .replace(/[^a-z0-9]+/g, "-")
       .replace(/^-+|-+$/g, "") || "tells";
   return `tells-${slug(teamLabel)}${compareLabel ? `-vs-${slug(compareLabel)}` : ""}-map-pool.csv`;
@@ -332,7 +333,7 @@ export function buildPrepMarkdown(
     lines.push(
       `## Head-to-Head Summary (${compareName} vs ${scoutName})`,
       "",
-      `- **Shared maps:** ${h2h.sharedCount} of ${maps.length}`,
+      `- **Shared maps:** ${h2h.sharedCount} of ${maps.length} (${h2h.qualifiedCount} with ≥15 rds on both teams)`,
       `- **Best ${compareName} edge (≥15 rds each):** ${
         h2h.bestEdge
           ? `${mapTitle(h2h.bestEdge.map)} ${fmtPp(h2h.bestEdge.pp)} (${compareName} ${pct(h2h.bestEdge.cmpWr.wins, h2h.bestEdge.cmpWr.rounds)} ${h2h.bestEdge.cmpWr.wins}/${h2h.bestEdge.cmpWr.rounds} vs ${scoutName} ${pct(h2h.bestEdge.teamWr.wins, h2h.bestEdge.teamWr.rounds)} ${h2h.bestEdge.teamWr.wins}/${h2h.bestEdge.teamWr.rounds})`
@@ -385,7 +386,15 @@ export function buildPrepMarkdown(
   lines.push("", "## Top Evidenced Cards", "");
   for (const [m, d] of maps) {
     const top3 = d.cards.filter((c) => c.type !== "predictability").slice(0, 3);
-    lines.push(`### ${mapTitle(m)} (${d.evidence.all.rounds} rounds)`);
+    lines.push(`### ${mapTitle(m)} (${d.evidence.all.rounds} rounds · ${d.evidence.all.games} maps)`);
+    if (d.agents.length > 0) {
+      lines.push(
+        `- Core agents: ${d.agents
+          .slice(0, 5)
+          .map(([ag, cnt]) => `${agentTitleInline(ag)} ${pct(cnt, d.evidence.all.rounds)}`)
+          .join(", ")}`,
+      );
+    }
     if (top3.length === 0) {
       lines.push("- Not enough sample for high-confidence cards.");
     } else {

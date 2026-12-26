@@ -339,6 +339,8 @@ function runSuite() {
   // 9. Plant site label normalization for both judge-login ("Plant C") and synthetic ("C Site") clips
   assert.equal(cleanPlantSite("Plant C"), "C");
   assert.equal(cleanPlantSite("Plant B"), "B");
+  assert.equal(cleanPlantSite("Site A"), "A");
+  assert.equal(cleanPlantSite("Plant Plant C"), "C");
   assert.equal(cleanPlantSite("C Site"), "C");
   assert.equal(cleanPlantSite("A Plant"), "A");
   assert.equal(cleanPlantSite("A Site Plant"), "A");

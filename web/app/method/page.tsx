@@ -371,7 +371,7 @@ export default function Method() {
             <strong>Valid ray / throw</strong> reports the model&apos;s geometry flag per cast: for <em>wall rays</em>,
             the share reaching a wall before the 8 m / 15 m cap (remaining rays stop at the cap); for <em>floor rays</em>,
             eye-height floor intersection (clipped at walls if reached first); for <em>ridge throws</em>, casts with a
-            non-degenerate horizontal aim vector clamped to map bounds (accuracy for the 9 thrown abilities is evaluated
+            non-degenerate horizontal aim vector clamped to map bounds (accuracy for the 9 throw-modelled abilities (7 thrown/stall + Nanoswarm &amp; Razorvine) is evaluated
             by 5-fold game-grouped CV above). Thrown utilities land on boxes, ledges, or mask edges more often than
             placed gear, explaining their 69%–87% walkable share vs. 99.8%–100.0% for wall/floor placements.
           </p>
