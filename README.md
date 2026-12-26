@@ -94,7 +94,7 @@ pipeline/tells/geometry.py   → 50 cm occupancy grids, zones, callout overrides
 pipeline/tells/landings.py   → standardized ridge throw models (5-fold game-grouped CV) + trapwire GT check
 pipeline/tells/analyze.py    → backtest, PI vs WR, anti-strat, 2D replay clips → web/public/data/ (32 MB)
         ▼
-web/  Next.js 16 static export (incl. pure web/lib/exportMap.ts, web/lib/prep.ts, web/lib/scouting.ts, web/lib/shortcuts.ts, web/lib/urlState.ts & web/lib/veto.ts helpers) + Cloudflare Pages Functions HTTP Basic Auth (functions/_middleware.ts) & robots.txt (Disallow: /)
+web/  Next.js 16 static export (incl. pure web/lib/callouts.ts, web/lib/exportMap.ts, web/lib/prep.ts, web/lib/scouting.ts, web/lib/shortcuts.ts, web/lib/urlState.ts & web/lib/veto.ts helpers) + Cloudflare Pages Functions HTTP Basic Auth (functions/_middleware.ts) & robots.txt (Disallow: /)
 ```
 
 Stack: Python 3.14, DuckDB, NumPy, PyArrow · Next.js 16, React 19, TypeScript, Canvas 2D, SVG.
