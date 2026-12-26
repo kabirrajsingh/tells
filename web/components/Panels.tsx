@@ -4,6 +4,7 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import Link from "next/link";
 import { agentTitle, fillText, mapTitle, type NameCtx, pct, playerName, sideWord, teamName } from "@/lib/format";
 import {
+  buildOperatorBrief,
   buildPredictBrief,
   buildTellCallouts,
   filterTellsBySite,
@@ -363,9 +364,28 @@ export function OperatorPanel({
   onFocusZones?: (zones: number[]) => void;
 }) {
   const op = tm.op.sides[side];
+  const [opCopyState, setOpCopyState] = useState<"idle" | "copied" | "failed">("idle");
+  const opCopyTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const opCopyReqRef = useRef(0);
+
+  useEffect(() => {
+    opCopyReqRef.current += 1;
+    if (opCopyTimerRef.current != null) {
+      clearTimeout(opCopyTimerRef.current);
+      opCopyTimerRef.current = null;
+    }
+    setOpCopyState("idle");
+  }, [team.id, map.map, side]);
+
+  useEffect(() => () => {
+    opCopyReqRef.current += 1;
+    if (opCopyTimerRef.current != null) clearTimeout(opCopyTimerRef.current);
+  }, []);
+
   if (!op) return <p className="muted">No {sideWord(side).toLowerCase()} rounds on this map.</p>;
   const opSum = summarizeOperatorSide(op);
   const killTiming = summarizeOperatorKills(op.kills ?? []);
+  const canCopyOp = opSum.totalRounds > 0 || opSum.opRounds > 0 || op.firstDuels.n > 0 || killTiming.total > 0;
   const duelCls =
     op.firstDuels.n >= 5 && opSum.duelWinRate != null
       ? opSum.duelWinRate >= 0.6
@@ -383,6 +403,56 @@ export function OperatorPanel({
     (activeZones?.length ?? 0) === shiftZones.length &&
     shiftZones.every((z, i) => activeZones?.[i] === z);
   const buys = ["full", "half", "eco"].filter((b) => op.byBuy[b]);
+
+  async function handleCopyOp() {
+    if (!op) return;
+    const reqId = ++opCopyReqRef.current;
+    if (opCopyTimerRef.current != null) {
+      clearTimeout(opCopyTimerRef.current);
+      opCopyTimerRef.current = null;
+    }
+    const shiftLabel = shift
+      ? (shift.kind === "anchor" ? `Holds ${fromName}` : `Rotates ${fromName} → ${toName}`)
+      : null;
+    const buyLines = buys.map((b) => ({
+      label: b === "full" ? "Full buy" : b === "half" ? "Half / force" : "Eco",
+      op: op.byBuy[b].op,
+      rounds: op.byBuy[b].rounds,
+    }));
+    const text = buildOperatorBrief({
+      headerLabel: `${teamName(team, ctx)} · ${mapTitle(map.map)} ${sideWord(side)}`,
+      opRounds: opSum.opRounds,
+      totalRounds: opSum.totalRounds,
+      duelWon: op.firstDuels.won,
+      duelTotal: op.firstDuels.n,
+      shiftLabel,
+      buyLines,
+      holders: op.opRounds > 0
+        ? op.holders.slice(0, 3).map((h) => ({
+            name: playerName(team, h.player, ctx),
+            rounds: h.rounds,
+            totalHolds: op.opRounds,
+          }))
+        : [],
+      killTotal: killTiming.total,
+      killMedianSec: killTiming.medianSec,
+      killBuckets: killTiming.buckets.map((b) => ({ label: b.label, count: b.count })),
+    });
+    try {
+      if (!navigator.clipboard?.writeText) throw new Error("Clipboard API unavailable");
+      await navigator.clipboard.writeText(text);
+      if (opCopyReqRef.current !== reqId) return;
+      setOpCopyState("copied");
+    } catch {
+      if (opCopyReqRef.current !== reqId) return;
+      setOpCopyState("failed");
+    }
+    opCopyTimerRef.current = setTimeout(() => {
+      if (opCopyReqRef.current !== reqId) return;
+      opCopyTimerRef.current = null;
+      setOpCopyState("idle");
+    }, 2000);
+  }
   return (
     <div>
       <div className="op-summary">
@@ -420,7 +490,21 @@ export function OperatorPanel({
           </div>
         )}
       </div>
-      <h4>Buys an Operator <small>{sideWord(side).toLowerCase()}, by team buy</small></h4>
+      <div className="panel-head-row">
+        <h4>Buys an Operator <small>{sideWord(side).toLowerCase()}, by team buy</small></h4>
+        {canCopyOp && (
+          <button type="button" className="chip copy-tells-btn" onClick={handleCopyOp}>
+            {opCopyState === "copied" ? "Copied!" : opCopyState === "failed" ? "Copy failed" : "Copy Op brief"}
+          </button>
+        )}
+      </div>
+      <span className="sr-only" role="status" aria-live="polite">
+        {opCopyState === "copied"
+          ? "Copied Operator brief to clipboard."
+          : opCopyState === "failed"
+            ? "Failed to copy Operator brief."
+            : ""}
+      </span>
       {buys.length === 0 ? (
         <p className="muted">No buy-tier rounds recorded.</p>
       ) : (

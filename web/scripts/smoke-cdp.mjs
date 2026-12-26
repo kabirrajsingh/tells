@@ -1038,9 +1038,9 @@ async function main() {
       }
     }
 
-    // Flow 2: Operator view summary + Kill timing + shift button toggle
+    // Flow 2: Operator view summary + Kill timing + shift button toggle + Copy Op brief
     {
-      const label = "Flow 2/8: Operator summary, Kill timing & shift toggle";
+      const label = "Flow 2/8: Operator summary, Kill timing, shift toggle & Copy Op brief";
       const loaded = await navigateAndWait(
         "/?demo=1&tab=operator",
         `Boolean(document.querySelector("#panel-operator .op-summary"))`,
@@ -1090,13 +1090,75 @@ async function main() {
             }
           }
         }
+        const opCopyIssues = [];
+        let opCopyLines = 0;
+        const clicked = await cdp.eval(`
+          (() => {
+            window.__lastClipboardText = null;
+            delete window.__opCopyBtn;
+            const btn = [...document.querySelectorAll("#panel-operator button")].find((b) =>
+              /^Copy Op brief$/i.test((b.textContent ?? "").trim()),
+            );
+            if (!btn) return false;
+            window.__opCopyBtn = btn;
+            btn.click();
+            return true;
+          })()
+        `);
+        if (!clicked) {
+          opCopyIssues.push("Copy Op brief button not found inside #panel-operator");
+        } else {
+          try {
+            const copiedOk = await waitFor(
+              `typeof window.__lastClipboardText === "string" && window.__lastClipboardText.trim().length > 0`,
+              3000,
+            );
+            if (!copiedOk) {
+              opCopyIssues.push("Copy Op brief clipboard stub did not receive non-empty text within 3s");
+            } else {
+              await waitFor(
+                `(window.__opCopyBtn?.textContent?.trim() ?? "") === "Copied!"`,
+                500,
+              );
+              const btnText = await cdp.eval(
+                `window.__opCopyBtn?.textContent?.trim() ?? ""`,
+              );
+              const clipText = await cdp.eval(`window.__lastClipboardText ?? ""`);
+              opCopyLines = clipText.trim().split("\n").length;
+              if (btnText !== "Copied!") {
+                opCopyIssues.push(
+                  `expected Copy Op brief button to read "Copied!", got ${JSON.stringify(privacy.redact(btnText))}`,
+                );
+              }
+              if (!clipText.startsWith(defaultTeamAlias)) {
+                opCopyIssues.push(
+                  `Op brief clipboard text did not start with ${JSON.stringify(defaultTeamAlias)} (len=${clipText.length})`,
+                );
+              }
+              const clipLeaks = privacy.findLeaks(clipText);
+              privacyScopesChecked += 1;
+              if (clipLeaks.count > 0) {
+                totalPrivacyLeaks += clipLeaks.count;
+                opCopyIssues.push(
+                  `opClipboardLeak=[REDACTED_COUNT=${clipLeaks.count}, lens=${clipLeaks.lengths.join(",")}]`,
+                );
+              }
+            }
+          } finally {
+            await cdp.eval(`delete window.__opCopyBtn`).catch(() => {});
+          }
+        }
         const issues = await checkBucketAndPrivacy(label, true);
         if (!res.hasPresence) issues.push("missing Op presence");
         if (!res.hasOpeningDuels) issues.push("missing Opening duels");
         if (hasDefKills && !res.hasKillTiming) issues.push("missing Kill timing");
         if (!toggledOk) issues.push(toggleDetail);
+        issues.push(...opCopyIssues);
         if (issues.length) fail(label, issues.join("; "));
-        else pass(label, res.hasShiftBtn ? "tiles verified + shift toggled" : "tiles verified (no shift button)");
+        else {
+          const shiftDetail = res.hasShiftBtn ? "tiles verified + shift toggled" : "tiles verified (no shift button)";
+          pass(label, `${shiftDetail}; copied ${opCopyLines} lines ("Copied!"), 0 leaks`);
+        }
       }
     }
 
