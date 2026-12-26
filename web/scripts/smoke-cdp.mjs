@@ -810,10 +810,69 @@ async function main() {
       "/?demo=1&tab=predict",
       `Boolean(document.querySelector("#panel-predict .pi-scatter"))`,
       async () => {
-        const ok = await cdp.eval(
+        const issues = [];
+        const baseOk = await cdp.eval(
           `Boolean(document.querySelector("#panel-predict .pi-scatter") && /across maps/i.test(document.querySelector("#panel-predict")?.textContent ?? ""))`,
         );
-        return ok ? null : "predictability scatter chart or Across maps table missing";
+        if (!baseOk) {
+          issues.push("predictability scatter chart or Across maps table missing");
+        }
+        const clicked = await cdp.eval(`
+          (() => {
+            window.__lastClipboardText = null;
+            delete window.__piCopyBtn;
+            const btn = [...document.querySelectorAll("#panel-predict button")].find((b) =>
+              /^Copy PI brief$/i.test((b.textContent ?? "").trim()),
+            );
+            if (!btn) return false;
+            window.__piCopyBtn = btn;
+            btn.click();
+            return true;
+          })()
+        `);
+        if (!clicked) {
+          issues.push("Copy PI brief button not found inside #panel-predict");
+        } else {
+          try {
+            const copiedOk = await waitFor(
+              `typeof window.__lastClipboardText === "string" && window.__lastClipboardText.trim().length > 0`,
+              3000,
+            );
+            if (!copiedOk) {
+              issues.push("Copy PI brief clipboard stub did not receive non-empty text within 3s");
+            } else {
+              await waitFor(
+                `(window.__piCopyBtn?.textContent?.trim() ?? "") === "Copied!"`,
+                500,
+              );
+              const btnText = await cdp.eval(
+                `window.__piCopyBtn?.textContent?.trim() ?? ""`,
+              );
+              const clipText = await cdp.eval(`window.__lastClipboardText ?? ""`);
+              if (btnText !== "Copied!") {
+                issues.push(
+                  `expected Copy PI brief button to read "Copied!", got ${JSON.stringify(privacy.redact(btnText))}`,
+                );
+              }
+              if (!clipText.startsWith(defaultTeamAlias)) {
+                issues.push(
+                  `PI brief clipboard text did not start with ${JSON.stringify(defaultTeamAlias)} (len=${clipText.length})`,
+                );
+              }
+              const clipLeaks = privacy.findLeaks(clipText);
+              privacyScopesChecked += 1;
+              if (clipLeaks.count > 0) {
+                totalPrivacyLeaks += clipLeaks.count;
+                issues.push(
+                  `piClipboardLeak=[REDACTED_COUNT=${clipLeaks.count}, lens=${clipLeaks.lengths.join(",")}]`,
+                );
+              }
+            }
+          } finally {
+            await cdp.eval(`delete window.__piCopyBtn`).catch(() => {});
+          }
+        }
+        return issues.length ? issues.join("; ") : null;
       },
     );
 

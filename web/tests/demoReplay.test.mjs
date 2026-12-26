@@ -336,6 +336,102 @@ function runSuite() {
   const clearsCaptionY = plantLbl.y + plantLbl.h / 2 <= 210 || plantLbl.y - plantLbl.h / 2 >= 230;
   assert.equal(clearsCaptionY, true, `C Plant y=${plantLbl.y} (h=${plantLbl.h}) still overlaps caption band [210, 230]`);
 
+  // 8e. Horizontal edge clamping keeps label boxes strictly within [6, cw - 6]
+  const horizPlaced = placeReplayLabels(
+    [
+      {
+        text: "TELL CUE: Omen smoke",
+        x: 4,
+        y: 60,
+        color: "#ffe59e",
+        align: "left",
+        font: "600 10px ui-sans-serif, system-ui, sans-serif",
+        priority: 4,
+      },
+      {
+        text: "TELL CUE: Sova dart",
+        x: cw - 4,
+        y: 100,
+        color: "#ffe59e",
+        align: "left",
+        font: "600 10px ui-sans-serif, system-ui, sans-serif",
+        priority: 3,
+      },
+      {
+        text: "TELL CUE: Jett dash",
+        x: 4,
+        y: 140,
+        color: "#dbe5f0",
+        align: "right",
+        font: "600 10px ui-sans-serif, system-ui, sans-serif",
+        priority: 2,
+      },
+      {
+        text: "TELL CUE: Viper orb",
+        x: cw - 4,
+        y: 180,
+        color: "#dbe5f0",
+        align: "right",
+        font: "600 10px ui-sans-serif, system-ui, sans-serif",
+        priority: 1,
+      },
+    ],
+    [],
+    cw,
+    ch,
+  );
+  assert.equal(horizPlaced.length, 4);
+  for (const lbl of horizPlaced) {
+    assert.ok(Math.abs(lbl.w - lbl.text.length * 6.2) < 1e-6, `expected 6.2 px/char width for '${lbl.text}'`);
+    assert.ok(lbl.x >= 6 && lbl.x <= cw - 6, `label '${lbl.text}' x=${lbl.x} outside [6, ${cw - 6}]`);
+    const boxLeft = lbl.align === "left" ? lbl.x : lbl.x - lbl.w;
+    const boxRight = lbl.align === "left" ? lbl.x + lbl.w : lbl.x;
+    assert.ok(boxLeft >= 6 - 1e-6, `label '${lbl.text}' left=${boxLeft} < 6`);
+    assert.ok(boxRight <= cw - 6 + 1e-6, `label '${lbl.text}' right=${boxRight} > ${cw - 6}`);
+  }
+
+  // Narrow canvas (cw = 220): fitting uppercase cue stays inside [6, cw - 6],
+  // and oversized cue keeps anchor x clamped cleanly inside [6, cw - 6].
+  const narrowCw = 220;
+  const narrowPlaced = placeReplayLabels(
+    [
+      {
+        text: "TELL CUE: OMEN DARK COVER",
+        x: narrowCw - 4,
+        y: 60,
+        color: "#ffe59e",
+        align: "left",
+        font: "600 10px ui-sans-serif, system-ui, sans-serif",
+        priority: 3,
+      },
+      {
+        text: "TELL CUE: VERY LONG UPPERCASE LABEL ON A SITE",
+        x: narrowCw - 4,
+        y: 100,
+        color: "#ffe59e",
+        align: "left",
+        font: "600 10px ui-sans-serif, system-ui, sans-serif",
+        priority: 2,
+      },
+      {
+        text: "TELL CUE: VERY LONG UPPERCASE LABEL ON B SITE",
+        x: 4,
+        y: 140,
+        color: "#ffe59e",
+        align: "right",
+        font: "600 10px ui-sans-serif, system-ui, sans-serif",
+        priority: 1,
+      },
+    ],
+    [],
+    narrowCw,
+    ch,
+  );
+  const fitNarrow = narrowPlaced[0];
+  assert.ok(fitNarrow.x >= 6 && fitNarrow.x + fitNarrow.w <= narrowCw - 6 + 1e-6);
+  assert.equal(narrowPlaced[1].x, 6, "oversized left-aligned label must pin x to 6");
+  assert.equal(narrowPlaced[2].x, narrowCw - 6, "oversized right-aligned label must pin x to cw - 6");
+
   // 9. Plant site label normalization for both judge-login ("Plant C") and synthetic ("C Site") clips
   assert.equal(cleanPlantSite("Plant C"), "C");
   assert.equal(cleanPlantSite("Plant B"), "B");

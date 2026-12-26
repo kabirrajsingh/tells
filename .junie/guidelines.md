@@ -30,7 +30,7 @@ TELLS is a visual VALORANT scouting tool (Cloud9 × JetBrains hackathon, Categor
 | Tests (synthetic maps only) | `pipeline/tests/` | `make test` |
 | Web app (Next.js 16 static export) | `web/` | `make dev`, `make web` (`npm run typecheck`, `npm run build`) |
 | Web unit tests (`12` suites) | `web/tests/` | `cd web && npm test` or "Web: unit tests" |
-| Headless Chrome CDP E2E smoke | `web/scripts/smoke-cdp.mjs` | `cd web && npm run smoke` (requires local `web/public/data/` + `npm run build`; 10 views + 8 interactive/resilience flows, incl. Map PNG export, keyboard shortcuts & CSV export, with live CSP enforced + `?demo=1` privacy guard) |
+| Headless Chrome CDP E2E smoke | `web/scripts/smoke-cdp.mjs` | `cd web && npm run smoke` (requires local `web/public/data/` + `npm run build`; 10 views + 8 interactive/resilience flows, incl. Copy PI brief, Map PNG export, keyboard shortcuts & CSV export, with live CSP enforced + `?demo=1` privacy guard) |
 | Judge auth middleware (fail-closed) | `web/functions/_middleware.ts` | Tested in `web/tests/middleware.test.mjs` |
 | Shared IDE run configs (`9` total) | `.run/` | Incl. "Web: unit tests", "Web: Chrome CDP smoke", and "Data safety check" |
 | Saved SQL for the Database tool window | `pipeline/queries/` | Run against `data/tells.duckdb` |
@@ -45,7 +45,7 @@ TELLS is a visual VALORANT scouting tool (Cloud9 × JetBrains hackathon, Categor
 - Colours come from `web/lib/style.ts` (validated categorical slots, each paired with a shape).
 - Before pushing: run `make test`, `make check-data-safety`, and `cd web && npm test && npm run typecheck && npm run build`.
 - Coach keyboard shortcuts (`web/lib/shortcuts.ts`): `1`–`5` switch tabs, `D` toggles demo names, and `?` opens the shortcuts dialog (with Escape and focus restore).
-- Operator summary includes an `Opening duels` tile and a `Kill timing` mini-bar profile (`0–20 s`, `20–40 s`, `40 s+`, median kill time); Tells includes a `Copy IGL callouts` button (plain-text Slack/Discord paste, `?demo=1` redaction-safe, live-region status).
+- Operator summary includes an `Opening duels` tile and a `Kill timing` mini-bar profile (`0–20 s`, `20–40 s`, `40 s+`, median kill time); Tells includes a `Copy IGL callouts` button (plain-text Slack/Discord paste, `?demo=1` redaction-safe, live-region status); Predictability (`PredictPanel`) includes a redaction-safe **`Copy PI brief`** button (plain-text Defence/Attack PI, percentiles, and top habits; `?demo=1` safe, live-region status).
 - `MapCanvas` zoom controls include a tactical map PNG export (`PNG` button) that downloads a labeled dark-banner PNG with title, subtitle, `TELLS` mark, and a `?demo=1`-safe filename (`tells-<team>-<map>-<tab>-<side>.png`).
 - `PrepDossier` includes an interactive diverging **`H2HEdgeChart`** SVG when comparing teams (clickable bars jumping straight into scouting that map, dashed `±8 pp` `PICK`/`BAN` thresholds, dimmed `<15 rds`, print-friendly light theme), plus `Export Match Prep (PDF / Print)`, `Copy Markdown Brief`, and formula-safe **`Export CSV`** (OWASP formula-injection guard, `?demo=1`-safe RFC 4180 CSV download).
 - After a UI change, build, run `cd web && npm run smoke` (`web/scripts/smoke-cdp.mjs`, requires local `web/public/data/` + `npm run build`), and look at the result in demo mode before calling it done.

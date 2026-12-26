@@ -45,7 +45,7 @@ const LABEL_Y_OFFSETS = [0, -14, 14, -26, 26, -38, 38] as const;
 export function placeReplayLabels(
   labels: ReplayLabelInput[],
   obstacles: ReplayObstacle[],
-  _cw: number,
+  cw: number,
   ch: number,
 ): PlacedReplayLabel[] {
   const ordered = labels
@@ -53,15 +53,20 @@ export function placeReplayLabels(
     .sort((a, b) => b.label.priority - a.label.priority || a.idx - b.idx);
 
   const placed: PlacedReplayLabel[] = [];
+  const minX = 6;
+  const maxX = Math.max(minX, cw - 6);
   const minY = 12;
   const maxY = ch - 12;
   const h = 12;
   const halfH = h / 2;
 
   for (const { label } of ordered) {
-    const w = label.text.length * 5.6;
-    const left = label.align === "left" ? label.x : label.x - w;
-    const right = label.align === "left" ? label.x + w : label.x;
+    const w = label.text.length * 6.2;
+    const placedX = label.align === "left"
+      ? Math.min(Math.max(label.x, minX), Math.max(minX, maxX - w))
+      : Math.max(Math.min(label.x, maxX), Math.min(maxX, minX + w));
+    const left = label.align === "left" ? placedX : placedX - w;
+    const right = label.align === "left" ? placedX + w : placedX;
 
     let bestCy = Math.min(Math.max(label.y, minY), maxY);
     let bestOverlaps = Infinity;
@@ -104,7 +109,7 @@ export function placeReplayLabels(
       }
     }
 
-    placed.push({ ...label, y: bestCy, w, h });
+    placed.push({ ...label, x: placedX, y: bestCy, w, h });
   }
 
   return placed;

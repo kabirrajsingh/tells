@@ -4,6 +4,7 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import Link from "next/link";
 import { agentTitle, fillText, mapTitle, type NameCtx, pct, playerName, sideWord, teamName } from "@/lib/format";
 import {
+  buildPredictBrief,
   buildTellCallouts,
   filterTellsBySite,
   summarizeOperatorKills,
@@ -864,6 +865,58 @@ export function PredictPanel({
       .slice(0, 6)
       .map((h, i) => ({ s, h, i })),
   );
+  const canCopyPi = Boolean(tm.pi.defender || tm.pi.attacker || habitRows.length > 0);
+  const [piCopyState, setPiCopyState] = useState<"idle" | "copied" | "failed">("idle");
+  const piCopyTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const piCopyReqRef = useRef(0);
+
+  useEffect(() => {
+    piCopyReqRef.current += 1;
+    if (piCopyTimerRef.current != null) {
+      clearTimeout(piCopyTimerRef.current);
+      piCopyTimerRef.current = null;
+    }
+    setPiCopyState("idle");
+  }, [team.id, mapName, side]);
+
+  useEffect(() => () => {
+    piCopyReqRef.current += 1;
+    if (piCopyTimerRef.current != null) clearTimeout(piCopyTimerRef.current);
+  }, []);
+
+  async function handleCopyPi() {
+    const reqId = ++piCopyReqRef.current;
+    if (piCopyTimerRef.current != null) {
+      clearTimeout(piCopyTimerRef.current);
+      piCopyTimerRef.current = null;
+    }
+    const text = buildPredictBrief({
+      headerLabel: `${teamName(team, ctx)} · ${mapTitle(mapName)}`,
+      defPi: tm.pi.defender ?? null,
+      atkPi: tm.pi.attacker ?? null,
+      habits: habitRows.slice(0, 6).map(({ s, h }) => ({
+        sideLabel: sideWord(s),
+        label: habitLabel(h, team, map, ctx),
+        k: h.k,
+        n: h.n,
+      })),
+    });
+    try {
+      if (!navigator.clipboard?.writeText) throw new Error("Clipboard API unavailable");
+      await navigator.clipboard.writeText(text);
+      if (piCopyReqRef.current !== reqId) return;
+      setPiCopyState("copied");
+    } catch {
+      if (piCopyReqRef.current !== reqId) return;
+      setPiCopyState("failed");
+    }
+    piCopyTimerRef.current = setTimeout(() => {
+      if (piCopyReqRef.current !== reqId) return;
+      piCopyTimerRef.current = null;
+      setPiCopyState("idle");
+    }, 2000);
+  }
+
   return (
     <div>
       <div className="pi-row">
@@ -895,10 +948,24 @@ export function PredictPanel({
           );
         })}
       </div>
-      <h4>
-        Habits on {mapTitle(mapName)}{" "}
-        <small>most repeated first{side !== "both" ? ` · ${sideWord(side).toLowerCase()}` : ""}</small>
-      </h4>
+      <div className="panel-head-row">
+        <h4>
+          Habits on {mapTitle(mapName)}{" "}
+          <small>most repeated first{side !== "both" ? ` · ${sideWord(side).toLowerCase()}` : ""}</small>
+        </h4>
+        {canCopyPi && (
+          <button type="button" className="chip copy-tells-btn" onClick={handleCopyPi}>
+            {piCopyState === "copied" ? "Copied!" : piCopyState === "failed" ? "Copy failed" : "Copy PI brief"}
+          </button>
+        )}
+      </div>
+      <span className="sr-only" role="status" aria-live="polite">
+        {piCopyState === "copied"
+          ? "Copied predictability brief to clipboard."
+          : piCopyState === "failed"
+            ? "Failed to copy predictability brief."
+            : ""}
+      </span>
       {habitRows.length === 0 ? (
         <p className="muted">Not enough rounds on this side to list repeated habits.</p>
       ) : (
