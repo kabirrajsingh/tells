@@ -243,6 +243,7 @@ export default function PrepDossier({
   const [printDate, setPrintDate] = useState<string>("");
   const [copyStatus, setCopyStatus] = useState<"idle" | "copied" | "error">("idle");
   const copyTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const copyReqRef = useRef(0);
   const [csvStatus, setCsvStatus] = useState<"idle" | "done" | "error">("idle");
   const csvTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
 
@@ -258,6 +259,7 @@ export default function PrepDossier({
   useEffect(() => {
     setPrintDate(new Date().toISOString().slice(0, 10));
     return () => {
+      copyReqRef.current += 1;
       if (copyTimerRef.current) clearTimeout(copyTimerRef.current);
       if (csvTimerRef.current) clearTimeout(csvTimerRef.current);
     };
@@ -346,6 +348,7 @@ export default function PrepDossier({
 
   useEffect(() => {
     setVetoPicks([]);
+    copyReqRef.current += 1;
     if (copyTimerRef.current) {
       clearTimeout(copyTimerRef.current);
       copyTimerRef.current = null;
@@ -448,21 +451,32 @@ export default function PrepDossier({
   }
 
   async function copyMarkdownBrief() {
+    const reqId = ++copyReqRef.current;
     const vetoLines =
       activeCompareTeam && resolvedVeto.length > 0
         ? formatVetoMarkdown(resolvedVeto, compareName, scoutName)
         : undefined;
     const markdown = buildPrepMarkdown(team, maps, ctx, activeCompareTeam, vetoLines);
 
-    if (copyTimerRef.current) clearTimeout(copyTimerRef.current);
+    if (copyTimerRef.current) {
+      clearTimeout(copyTimerRef.current);
+      copyTimerRef.current = null;
+    }
     try {
       if (!navigator.clipboard?.writeText) throw new Error("Clipboard API unavailable");
       await navigator.clipboard.writeText(markdown);
+      if (copyReqRef.current !== reqId) return;
       setCopyStatus("copied");
     } catch {
+      if (copyReqRef.current !== reqId) return;
       setCopyStatus("error");
     }
-    copyTimerRef.current = setTimeout(() => setCopyStatus("idle"), 2000);
+    if (copyReqRef.current !== reqId) return;
+    copyTimerRef.current = setTimeout(() => {
+      if (copyReqRef.current !== reqId) return;
+      copyTimerRef.current = null;
+      setCopyStatus("idle");
+    }, 2000);
   }
 
   function exportCsv() {

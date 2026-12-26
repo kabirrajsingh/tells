@@ -5,6 +5,10 @@ import Link from "next/link";
 import { loadIndex } from "@/lib/data";
 import type { IndexDoc, PIWinRateSide, ValidationEntry } from "@/lib/types";
 
+function fmtSigned(n: number): string {
+  return n < 0 ? `−${Math.abs(n)}` : String(n);
+}
+
 function RayDiagram() {
   return (
     <svg viewBox="0 0 760 320" role="img" aria-label="Top-down view: a cast point, its aim ray reaching a wall at the anchor, and the trapwire spanning to the opposite wall">
@@ -56,7 +60,7 @@ function ValidationChart({ rows }: { rows: ValidationEntry[] }) {
         <circle cx="348" cy="0" r="3.5" fill="#4b5563" stroke="#9aa6b6" strokeWidth="1" />
         <text x="356" y="3.5">Caster-pos baseline</text>
       </g>
-      {[0, 5, 10, 15, 20, 25].filter((v) => v <= maxX).map((v) => (
+      {Array.from({ length: Math.floor(maxX / 5) + 1 }, (_, i) => i * 5).map((v) => (
         <g key={v}>
           <line x1={sx(v)} y1={52} x2={sx(v)} y2={h - 22} stroke="#1f2834" strokeWidth="1" />
           <text x={sx(v)} y={h - 7} fill="#8794a6" fontSize="10" textAnchor="middle">{v}m</text>
@@ -77,7 +81,7 @@ function ValidationChart({ rows }: { rows: ValidationEntry[] }) {
             {/* median dot */}
             <circle cx={sx(r.medianErrM)} cy={y + 2} r="5.5" fill={barCol} stroke="#0d1117" strokeWidth="1.5" />
             <text x={760 - right + 10} y={y + 4} fill="#e8edf3" fontSize="11.5" fontWeight="600">
-              {r.medianErrM.toFixed(1)}m <tspan fill="#5fd3b8">(-{Math.round(r.reductionPct)}%)</tspan>
+              {r.medianErrM.toFixed(1)}m <tspan fill="#5fd3b8">(−{Math.round(r.reductionPct)}%)</tspan>
             </text>
             <text x={760 - right + 10} y={y + 16} fill="#8b99ab" fontSize="10">
               {Math.round(r.zoneMatchPct)}% zone match
@@ -233,9 +237,9 @@ function PIWinRateChart({ data }: { data: Partial<Record<"attacker" | "defender"
       })}
       <g transform={`translate(${w - 230}, 16)`}>
         <circle cx="0" cy="0" r="4" fill="#e76624" />
-        <text x="8" y="4" fill="#dce5f0" fontSize="11">Attack (r={atk?.r ?? "–"})</text>
+        <text x="8" y="4" fill="#dce5f0" fontSize="11">Attack (r={atk ? fmtSigned(atk.r) : "–"})</text>
         <circle cx="110" cy="0" r="4" fill="#338ced" />
-        <text x="118" y="4" fill="#dce5f0" fontSize="11">Defence (r={def?.r ?? "–"})</text>
+        <text x="118" y="4" fill="#dce5f0" fontSize="11">Defence (r={def ? fmtSigned(def.r) : "–"})</text>
       </g>
     </svg>
   );

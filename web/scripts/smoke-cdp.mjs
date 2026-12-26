@@ -756,13 +756,74 @@ async function main() {
       "/?demo=1",
       `Boolean(document.querySelector("#panel-utility .evidence"))`,
       async () => {
+        const issues = [];
         const ok = await cdp.eval(`
           (() => {
             const txt = document.body.textContent ?? "";
             return !/Loading TELLS/i.test(txt) && Boolean(document.querySelector("#panel-utility .panel"));
           })()
         `);
-        return ok ? null : "utility panel did not settle";
+        if (!ok) {
+          issues.push("utility panel did not settle");
+        }
+        const clicked = await cdp.eval(`
+          (() => {
+            window.__lastClipboardText = null;
+            delete window.__utilCopyBtn;
+            const btn = [...document.querySelectorAll("#panel-utility button")].find((b) =>
+              /^Copy utility brief$/i.test((b.textContent ?? "").trim()),
+            );
+            if (!btn) return false;
+            window.__utilCopyBtn = btn;
+            btn.click();
+            return true;
+          })()
+        `);
+        if (!clicked) {
+          issues.push("Copy utility brief button not found inside #panel-utility");
+        } else {
+          try {
+            const copiedOk = await waitFor(
+              `typeof window.__lastClipboardText === "string" && window.__lastClipboardText.trim().length > 0`,
+              3000,
+            );
+            if (!copiedOk) {
+              issues.push(
+                "Copy utility brief clipboard stub did not receive non-empty text within 3s",
+              );
+            } else {
+              await waitFor(
+                `(window.__utilCopyBtn?.textContent?.trim() ?? "") === "Copied!"`,
+                500,
+              );
+              const btnText = await cdp.eval(
+                `window.__utilCopyBtn?.textContent?.trim() ?? ""`,
+              );
+              const clipText = await cdp.eval(`window.__lastClipboardText ?? ""`);
+              if (btnText !== "Copied!") {
+                issues.push(
+                  `expected Copy utility brief button to read "Copied!", got ${JSON.stringify(privacy.redact(btnText))}`,
+                );
+              }
+              if (!clipText.startsWith(defaultTeamAlias)) {
+                issues.push(
+                  `Utility brief clipboard text did not start with ${JSON.stringify(defaultTeamAlias)} (len=${clipText.length})`,
+                );
+              }
+              const clipLeaks = privacy.findLeaks(clipText);
+              privacyScopesChecked += 1;
+              if (clipLeaks.count > 0) {
+                totalPrivacyLeaks += clipLeaks.count;
+                issues.push(
+                  `utilClipboardLeak=[REDACTED_COUNT=${clipLeaks.count}, lens=${clipLeaks.lengths.join(",")}]`,
+                );
+              }
+            }
+          } finally {
+            await cdp.eval(`delete window.__utilCopyBtn`).catch(() => {});
+          }
+        }
+        return issues.length ? issues.join("; ") : null;
       },
     );
 

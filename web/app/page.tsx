@@ -1151,6 +1151,17 @@ export default function Home() {
                     canComputeZoneImpact={outcomeFilter === "all" && patchFilter === "all" && compFilter === "all"}
                     activeZones={focus?.zones ?? []}
                     onZone={toggleZoneFocus}
+                    team={team}
+                    side={effectiveSide}
+                    ctx={ctx}
+                    utilCat={utilCat}
+                    activeFilterTags={[
+                      agentFilter !== "all" ? agentTitle(agentFilter) : "",
+                      patchFilter !== "all" ? `Patch ${patchFilter}` : "",
+                      compFilter !== "all" ? compFilter : "",
+                      player >= 0 ? playerName(team, player, ctx) : "",
+                      outcomeFilter !== "all" ? (outcomeFilter === "won" ? "Won rounds" : "Lost rounds") : "",
+                    ].filter(Boolean)}
                   />
                 )}
                 {tab === "operator" && (

@@ -7,6 +7,7 @@ import {
   buildOperatorBrief,
   buildPredictBrief,
   buildTellCallouts,
+  buildUtilityBrief,
   filterTellsBySite,
   summarizeOperatorKills,
   summarizeOperatorSide,
@@ -216,6 +217,7 @@ export function Cards({
 
 export function UtilityPanel({
   index, placements, map, evidence, demo = false, outcomeFilter = "all", canComputeZoneImpact = false, activeZones, onZone,
+  team, side, ctx, utilCat, activeFilterTags,
 }: {
   index: IndexDoc;
   placements: PlacementRow[];
@@ -226,7 +228,33 @@ export function UtilityPanel({
   canComputeZoneImpact?: boolean;
   activeZones?: number[];
   onZone: (z: number) => void;
+  team?: TeamDoc;
+  side?: Side | "both";
+  ctx?: NameCtx;
+  utilCat?: "placeable" | "thrown";
+  activeFilterTags?: string[];
 }) {
+  const [utilCopyState, setUtilCopyState] = useState<"idle" | "copied" | "failed">("idle");
+  const utilCopyTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const utilCopyReqRef = useRef(0);
+  const filterKey = activeFilterTags?.join("|") ?? "";
+  const zoneKey = activeZones?.join(",") ?? "";
+  const totalPlacements = placements.length;
+
+  useEffect(() => {
+    utilCopyReqRef.current += 1;
+    if (utilCopyTimerRef.current != null) {
+      clearTimeout(utilCopyTimerRef.current);
+      utilCopyTimerRef.current = null;
+    }
+    setUtilCopyState("idle");
+  }, [team?.id, map.map, side, utilCat, outcomeFilter, totalPlacements, zoneKey, filterKey]);
+
+  useEffect(() => () => {
+    utilCopyReqRef.current += 1;
+    if (utilCopyTimerRef.current != null) clearTimeout(utilCopyTimerRef.current);
+  }, []);
+
   const overallRounds = new Map<number, number>();
   const byZone = new Map<number, Map<number, number>>();
   for (const p of placements) {
@@ -249,7 +277,6 @@ export function UtilityPanel({
     : overallRounds.size;
   const abilities = summarizeUtilityByAbility(placements, index.placeables);
   const timing = summarizeUtilityTiming(placements);
-  const totalPlacements = placements.length;
   const whereSub =
     outcomeFilter === "won"
       ? "won rounds with ≥1 landing"
@@ -260,9 +287,81 @@ export function UtilityPanel({
     canComputeZoneImpact && activeZones?.length === 1 && evidence?.wins != null
       ? summarizeZoneImpact(placements, activeZones[0], evidence.rounds, evidence.wins)
       : null;
+
+  async function handleCopyUtility() {
+    if (!team || !ctx) return;
+    const reqId = ++utilCopyReqRef.current;
+    if (utilCopyTimerRef.current != null) {
+      clearTimeout(utilCopyTimerRef.current);
+      utilCopyTimerRef.current = null;
+    }
+    const sideLabel = side === "both" || !side ? "Both sides" : sideWord(side);
+    const catLabel = utilCat === "thrown" ? "Thrown" : "Placeables";
+    const tagSuffix = activeFilterTags?.length ? ` (${activeFilterTags.join(", ")})` : "";
+    const text = buildUtilityBrief({
+      headerLabel: `${teamName(team, ctx)} · ${mapTitle(map.map)} ${sideLabel} · ${catLabel}${tagSuffix}`,
+      placements: totalPlacements,
+      sampleRounds: overallRounds.size,
+      sampleWins: overallWins,
+      denomRounds: n,
+      denomLabel: outcomeFilter === "won" ? "won rounds" : outcomeFilter === "lost" ? "lost rounds" : "rounds",
+      topZones: zones.slice(0, 4).map(([z, rs]) => ({
+        name: map.zones[z]?.name ?? `Zone ${z}`,
+        rounds: rs.size,
+        wins: [...rs.values()].filter((w) => w === 1).length,
+      })),
+      zoneImpact: zoneImpact
+        ? {
+            zoneName: map.zones[zoneImpact.zoneId]?.name ?? `Zone ${zoneImpact.zoneId}`,
+            deltaPp: zoneImpact.deltaPp,
+            withWins: zoneImpact.withWins,
+            withRounds: zoneImpact.withRounds,
+            withoutWins: zoneImpact.withoutWins,
+            withoutRounds: zoneImpact.withoutRounds,
+          }
+        : null,
+      abilities: abilities.slice(0, 4).map((a) => ({
+        label: a.label,
+        agent: a.agent,
+        casts: a.casts,
+        rounds: a.rounds,
+        wins: a.wins,
+      })),
+      timing: timing.map((ph) => ({ label: ph.label, casts: ph.casts })),
+    });
+    try {
+      if (!navigator.clipboard?.writeText) throw new Error("Clipboard API unavailable");
+      await navigator.clipboard.writeText(text);
+      if (utilCopyReqRef.current !== reqId) return;
+      setUtilCopyState("copied");
+    } catch {
+      if (utilCopyReqRef.current !== reqId) return;
+      setUtilCopyState("failed");
+    }
+    utilCopyTimerRef.current = setTimeout(() => {
+      if (utilCopyReqRef.current !== reqId) return;
+      utilCopyTimerRef.current = null;
+      setUtilCopyState("idle");
+    }, 2000);
+  }
+
   return (
     <div>
-      <h4>Where it lands <small>{whereSub}</small></h4>
+      <div className="panel-head-row">
+        <h4>Where it lands <small>{whereSub}</small></h4>
+        {totalPlacements > 0 && team && ctx && (
+          <button type="button" className="chip copy-tells-btn" onClick={handleCopyUtility}>
+            {utilCopyState === "copied" ? "Copied!" : utilCopyState === "failed" ? "Copy failed" : "Copy utility brief"}
+          </button>
+        )}
+      </div>
+      <span className="sr-only" role="status" aria-live="polite">
+        {utilCopyState === "copied"
+          ? "Copied utility brief to clipboard."
+          : utilCopyState === "failed"
+            ? "Failed to copy utility brief."
+            : ""}
+      </span>
       {overallRounds.size > 0 && (
         <p className="muted" style={{ fontSize: 12, margin: "-2px 0 8px", fontVariantNumeric: "tabular-nums" }}>
           Filtered sample: {pct(overallWins, overallRounds.size)} WR ({overallWins}/{overallRounds.size} rounds)
@@ -942,13 +1041,14 @@ export function PredictPanel({
 }) {
   const sides: Side[] = ["defender", "attacker"];
   const habitSides: Side[] = side !== "both" ? [side] : sides;
-  const habitRows = habitSides.flatMap((s) =>
-    (tm.pi[s]?.channels ?? [])
-      .slice()
-      .sort((a, b) => b.k / b.n - a.k / a.n)
-      .slice(0, 6)
-      .map((h, i) => ({ s, h, i })),
-  );
+  const habitRows = habitSides
+    .flatMap((s) => (tm.pi[s]?.channels ?? []).map((h, i) => ({ s, h, i })))
+    .sort((a, b) => {
+      const ra = a.h.n > 0 ? a.h.k / a.h.n : 0;
+      const rb = b.h.n > 0 ? b.h.k / b.h.n : 0;
+      return rb - ra || b.h.n - a.h.n;
+    })
+    .slice(0, side === "both" ? 8 : 6);
   const canCopyPi = Boolean(tm.pi.defender || tm.pi.attacker || habitRows.length > 0);
   const [piCopyState, setPiCopyState] = useState<"idle" | "copied" | "failed">("idle");
   const piCopyTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);

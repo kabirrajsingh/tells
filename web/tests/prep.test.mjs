@@ -854,4 +854,91 @@ describe("prep helpers", () => {
     );
     assert.ok(liveFormulaCmpCsv.includes(",\"'=HYPERLINK(\"\"http://x\"\",\"\"boom\"\")\",50,10,20,-14,BAN,no"));
   });
+
+  it("escapes pipes in Markdown table headers and collapses newlines in team names and card text", () => {
+    const dirtyScout = {
+      ...opponentTeam,
+      name: "Alpha\r\nTeam",
+      maps: {
+        ascent: opponentTeam.maps.ascent,
+        haven: opponentTeam.maps.haven,
+      },
+    };
+    const dirtyCmp = {
+      ...c9gcTeam,
+      name: "Beta\n| Squad",
+      isC9: false,
+      maps: {
+        ascent: c9gcTeam.maps.ascent,
+        haven: c9gcTeam.maps.haven,
+      },
+    };
+    const md = buildPrepMarkdown(
+      dirtyScout,
+      Object.entries(dirtyScout.maps),
+      { demo: false, aliases: new Map() },
+      dirtyCmp,
+    );
+
+    assert.ok(md.includes("# Match Prep Dossier: Alpha Team vs Beta | Squad"));
+    assert.ok(md.includes("## Head-to-Head Summary (Beta | Squad vs Alpha Team)"));
+    assert.ok(
+      md.includes(
+        "- **Best Beta | Squad edge (≥15 rds each):** Ascent +14 pp (Beta | Squad 64% 16/25 vs Alpha Team 50% 10/20)",
+      ),
+    );
+    assert.ok(
+      md.includes(
+        "- **Toughest for Beta | Squad (≥15 rds each):** Haven −16 pp (Beta | Squad 40% 10/25 vs Alpha Team 56% 14/25)",
+      ),
+    );
+    assert.ok(md.includes("| Map | Sample | ATK WR | DEF WR | ATK PI | DEF PI | Beta \\| Squad Δ |"));
+    assert.ok(
+      md.includes(
+        "- **Tell (Attack · 7/9):** SecretAce smokes market before Alpha Team executes A on Ascent. [Held 75% later · 3/4]",
+      ),
+    );
+    assert.equal(md.includes("Alpha\r\nTeam"), false);
+    assert.equal(md.includes("Beta\n| Squad"), false);
+    // Table section remains contiguous with exactly 4 lines (header, divider, 2 map rows).
+    const tableBlock = md.split("## Map Pool\n\n")[1].split("\n\n## Top Evidenced Cards")[0];
+    assert.equal(tableBlock.split("\n").length, 4);
+    assert.equal((tableBlock.split("\n")[0].match(/(?<!\\)\|/g) ?? []).length, 8);
+  });
+
+  it("preserves normal team names verbatim in Markdown brief without adding backslashes", () => {
+    const cleanScout = {
+      ...opponentTeam,
+      name: "Cloud9",
+      isC9: true,
+      maps: {
+        ascent: opponentTeam.maps.ascent,
+      },
+    };
+    const cleanCmp = {
+      ...c9gcTeam,
+      name: "Opponent A",
+      isC9: false,
+      maps: {
+        ascent: c9gcTeam.maps.ascent,
+      },
+    };
+    const md = buildPrepMarkdown(
+      cleanScout,
+      [["ascent", cleanScout.maps.ascent]],
+      { demo: false, aliases: new Map() },
+      cleanCmp,
+    );
+
+    assert.ok(md.includes("# Match Prep Dossier: Cloud9 vs Opponent A"));
+    assert.ok(md.includes("## Head-to-Head Summary (Opponent A vs Cloud9)"));
+    assert.ok(
+      md.includes(
+        "- **Best Opponent A edge (≥15 rds each):** Ascent +14 pp (Opponent A 64% 16/25 vs Cloud9 50% 10/20)",
+      ),
+    );
+    assert.ok(md.includes("| Map | Sample | ATK WR | DEF WR | ATK PI | DEF PI | Opponent A Δ |"));
+    assert.ok(md.includes("SecretAce smokes market before Cloud9 executes A on Ascent."));
+    assert.equal(md.includes("\\"), false);
+  });
 });
