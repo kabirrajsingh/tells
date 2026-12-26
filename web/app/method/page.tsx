@@ -250,6 +250,7 @@ export default function Method() {
   const [loadFailed, setLoadFailed] = useState(false);
   const [demo, setDemo] = useState(false);
   useEffect(() => {
+    document.title = "How TELLS works · TELLS";
     setDemo(new URLSearchParams(window.location.search).get("demo") === "1");
     loadIndex().then(setIndex).catch(() => setLoadFailed(true));
   }, []);

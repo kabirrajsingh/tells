@@ -732,7 +732,7 @@ async function main() {
         const surfaceText = await cdp.eval(`
           (() => {
             if (!document.body) return "";
-            const parts = [document.body.innerText];
+            const parts = [document.title, document.body.innerText];
             for (const opt of document.querySelectorAll("option")) {
               if (opt.textContent) parts.push(opt.textContent);
             }
@@ -1048,11 +1048,11 @@ async function main() {
       },
     );
 
-    // --- 8 Interactive / Resilience Flows ---
+    // --- 9 Interactive / Resilience Flows ---
 
     // Flow 1: 2D demo replay modal open + canvas/controls + Escape close
     {
-      const label = "Flow 1/8: 2D demo replay modal & Escape close";
+      const label = "Flow 1/9: 2D demo replay modal & Escape close";
       const loaded = await navigateAndWait(
         "/?demo=1&tab=tells",
         `Boolean(document.querySelector("#panel-tells .panel"))`,
@@ -1316,7 +1316,7 @@ async function main() {
 
     // Flow 2: Operator view summary + Kill timing + shift button toggle + Copy Op brief
     {
-      const label = "Flow 2/8: Operator summary, Kill timing, shift toggle & Copy Op brief";
+      const label = "Flow 2/9: Operator summary, Kill timing, shift toggle & Copy Op brief";
       const loaded = await navigateAndWait(
         "/?demo=1&tab=operator",
         `Boolean(document.querySelector("#panel-operator .op-summary"))`,
@@ -1440,7 +1440,7 @@ async function main() {
 
     // Flow 3: Tells Copy IGL callouts button + clipboard privacy
     {
-      const label = "Flow 3/8: Tells Copy IGL callouts button";
+      const label = "Flow 3/9: Tells Copy IGL callouts button";
       const loaded = await navigateAndWait(
         "/?demo=1&tab=tells",
         `Boolean(document.querySelector("#panel-tells .panel"))`,
@@ -1507,7 +1507,7 @@ async function main() {
 
     // Flow 4: Veto Simulator Auto-suggest BO3 -> single-click Undo -> Reset & CSV export
     {
-      const label = "Flow 4/8: Veto Simulator Auto / Undo / Reset & CSV export";
+      const label = "Flow 4/9: Veto Simulator Auto / Undo / Reset & CSV export";
       const loaded = await navigateAndWait(
         `/?demo=1&tab=prep&cmp=${encodeURIComponent(prepCmpId)}`,
         `Boolean(document.querySelector("#panel-prep .veto-board"))`,
@@ -1650,7 +1650,7 @@ async function main() {
 
     // Flow 5: Invalid URL resilience
     {
-      const label = "Flow 5/8: Invalid URL resilience";
+      const label = "Flow 5/9: Invalid URL resilience";
       const badRoute = "/?demo=1&team=does-not-exist&map=no-such-map&zone=999";
       const loaded = await navigateAndWait(
         badRoute,
@@ -1669,7 +1669,7 @@ async function main() {
 
     // Flow 6: Tactical map PNG export + filename/data-URL + privacy guard
     {
-      const label = "Flow 6/8: Map PNG export";
+      const label = "Flow 6/9: Map PNG export";
       const loaded = await navigateAndWait(
         "/?demo=1",
         `Boolean(document.querySelector("#panel-utility .evidence") && document.querySelector("canvas") && document.querySelector("canvas").width > 0 && document.querySelector("button[aria-label='Export tactical map as PNG']"))`,
@@ -1763,7 +1763,7 @@ async function main() {
 
     // Flow 7: Keyboard shortcuts (? modal + Escape close + number-key tab switch)
     {
-      const label = "Flow 7/8: Keyboard shortcuts (? modal + number-key tab switch)";
+      const label = "Flow 7/9: Keyboard shortcuts (? modal + number-key tab switch)";
       const loaded = await navigateAndWait(
         "/?demo=1",
         `Boolean(document.querySelector("#panel-utility .evidence"))`,
@@ -1859,9 +1859,90 @@ async function main() {
       }
     }
 
-    // Flow 8: Aggregate privacy verification across all ?demo=1 views + clipboard + CSV export + PNG export + shortcuts
+    // Flow 8: Cloud9 GC & Cloud9 (1 Hz) self-scout quick-switch
     {
-      const label = "Flow 8/8: ?demo=1 privacy guard";
+      const label = "Flow 8/9: Cloud9 GC & Cloud9 (1 Hz) self-scout quick-switch";
+      const loaded = await navigateAndWait(
+        "/?demo=1",
+        `Boolean(document.querySelector("#panel-utility .evidence"))`,
+      );
+      if (!loaded) {
+        fail(label, "could not load /?demo=1 for Cloud9 quick-switch flow");
+      } else {
+        const issues = [];
+        const gcClicked = await cdp.eval(`
+          (() => {
+            const btn = [...document.querySelectorAll(".quick-pill")].find((b) =>
+              /^Cloud9 GC$/.test((b.textContent ?? "").trim()),
+            );
+            if (!btn) return false;
+            btn.click();
+            return true;
+          })()
+        `);
+        let gcSwitched = false;
+        if (!gcClicked) {
+          issues.push("Cloud9 GC .quick-pill button not found");
+        } else {
+          gcSwitched = await waitFor(
+            `location.search.includes("team=3429") && /self-scout/i.test(document.querySelector("#tab-predict")?.textContent ?? "") && Boolean(document.querySelector(".badge.c9")) && document.title.startsWith("Cloud9 GC")`,
+            5000,
+          );
+          if (!gcSwitched) {
+            const state = await cdp.eval(`({
+              search: location.search,
+              tabPredict: document.querySelector("#tab-predict")?.textContent?.trim() ?? "",
+              hasC9Badge: Boolean(document.querySelector(".badge.c9")),
+              title: document.title,
+            })`);
+            issues.push(`Cloud9 GC quick-switch timed out: ${privacy.redact(JSON.stringify(state))}`);
+          }
+          const gcIssues = await checkBucketAndPrivacy(label + " (Cloud9 GC)", true);
+          for (const iss of gcIssues) issues.push(`Cloud9 GC: ${iss}`);
+        }
+
+        const c9Clicked = await cdp.eval(`
+          (() => {
+            const btn = [...document.querySelectorAll(".quick-pill")].find((b) =>
+              /^Cloud9$/.test((b.textContent ?? "").trim()),
+            );
+            if (!btn) return false;
+            btn.click();
+            return true;
+          })()
+        `);
+        let c9Switched = false;
+        if (!c9Clicked) {
+          issues.push("Cloud9 .quick-pill button not found");
+        } else {
+          c9Switched = await waitFor(
+            `location.search.includes("team=79") && Boolean(document.querySelector(".badge.c9")) && /100%.*1 Hz/i.test(document.querySelector(".badge.warn")?.textContent ?? "") && document.title.startsWith("Cloud9 ")`,
+            5000,
+          );
+          if (!c9Switched) {
+            const state = await cdp.eval(`({
+              search: location.search,
+              hasC9Badge: Boolean(document.querySelector(".badge.c9")),
+              warnBadge: document.querySelector(".badge.warn")?.textContent?.trim() ?? "",
+              title: document.title,
+            })`);
+            issues.push(`Cloud9 (1 Hz) quick-switch timed out: ${privacy.redact(JSON.stringify(state))}`);
+          }
+          const c9Issues = await checkBucketAndPrivacy(label + " (Cloud9 1 Hz)", true);
+          for (const iss of c9Issues) issues.push(`Cloud9 (1 Hz): ${iss}`);
+        }
+
+        if (issues.length || !gcSwitched || !c9Switched) {
+          fail(label, issues.join("; "));
+        } else {
+          pass(label, "Cloud9 GC & Cloud9 (100% 1 Hz badge) switched, titles & badges verified, 0 leaks");
+        }
+      }
+    }
+
+    // Flow 9: Aggregate privacy verification across all ?demo=1 views + clipboard + CSV export + PNG export + shortcuts + Cloud9 quick-switch
+    {
+      const label = "Flow 9/9: ?demo=1 privacy guard";
       if (totalPrivacyLeaks > 0) {
         fail(label, `[REDACTED_COUNT=${totalPrivacyLeaks}] across ${privacyScopesChecked} checks (${privacy.teamCount} teams + ${privacy.playerCount} players checked)`);
       } else {

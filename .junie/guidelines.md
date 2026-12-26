@@ -30,7 +30,7 @@ TELLS is a visual VALORANT scouting tool (Cloud9 × JetBrains hackathon, Categor
 | Tests (synthetic maps only) | `pipeline/tests/` | `make test` |
 | Web app (Next.js 16 static export) | `web/` | `make dev`, `make web` (`npm run typecheck`, `npm run build`) |
 | Web unit tests (`128` tests / `26` suites / `12` files) | `web/tests/` | `cd web && npm test` or "Web: unit tests" |
-| Headless Chrome CDP E2E smoke | `web/scripts/smoke-cdp.mjs` | `cd web && npm run smoke` (requires local `web/public/data/` + `npm run build`; 10 views + 8 interactive/resilience flows, incl. Copy utility brief, Copy Op brief, Copy PI brief, Map PNG export, Replay Save frame PNG, keyboard shortcuts & CSV export, with live CSP enforced + `?demo=1` privacy guard) |
+| Headless Chrome CDP E2E smoke | `web/scripts/smoke-cdp.mjs` | `cd web && npm run smoke` (requires local `web/public/data/` + `npm run build`; 10 views + 9 interactive/resilience flows, incl. Copy utility brief, Copy Op brief, Copy PI brief, Map PNG export, Replay Save frame PNG, keyboard shortcuts, CSV export & Cloud9 self-scout quick-switch + `1 Hz` badge, with live CSP enforced + `?demo=1` privacy guard (incl. `document.title` privacy check)) |
 | Judge auth middleware (fail-closed) | `web/functions/_middleware.ts` | Tested in `web/tests/middleware.test.mjs` |
 | Shared IDE run configs (`9` total) | `.run/` | Incl. "Web: unit tests", "Web: Chrome CDP smoke", and "Data safety check" |
 | Saved SQL for the Database tool window | `pipeline/queries/` | Run against `data/tells.duckdb` |

@@ -666,6 +666,26 @@ export default function Home() {
     return () => window.removeEventListener("keydown", onKeyDown);
   }, [ready, error, shortcutsOpen, replayOpen]);
 
+  useEffect(() => {
+    if (!ready || !teamRef) {
+      document.title = "TELLS · visual VALORANT scouting";
+      return;
+    }
+    const tabLabels: Record<Tab, string> = {
+      utility: "Utility placement",
+      operator: "Operator profile",
+      tells: "Tells",
+      predict: teamRef.isC9 ? "Self-scout & predictability" : "Predictability",
+      prep: "Match Prep",
+    };
+    const tabLabel = tabLabels[tab];
+    const tName = teamName(teamRef, ctx);
+    document.title =
+      tab === "prep" || !mapName
+        ? `${tName} · ${tabLabel} · TELLS`
+        : `${tName} on ${mapTitle(mapName)} · ${tabLabel} · TELLS`;
+  }, [ready, teamRef, tab, mapName, ctx]);
+
   if (error) return <main className="empty">{error}</main>;
   if (!index || !teamId || !teamRef) return <main className="empty">Loading TELLS…</main>;
 

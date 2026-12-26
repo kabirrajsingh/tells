@@ -19,6 +19,16 @@
 ![Match Prep Dossier & 7-Step BO3 Veto Simulator (?demo=1)](docs/img/prep.png)
 *Match Prep Dossier with Head-to-Head comparison and the 7-step BO3 Veto Simulator (`?demo=1`, zero raw GRID data).*
 
+## 60-second judge walkthrough
+
+| Step | Where to click / URL | What it proves |
+|---|---|---|
+| **1. Utility & Thrown Rays + PNG export** | `/?demo=1&cat=thrown&rays=1` | 260,661 modeled landings, cast-to-landing aim rays, `Copy utility brief`, labeled PNG export with footer heatmap strip. |
+| **2. Operator & Tells + 2D Replay** | `/?demo=1&tab=operator` → `/?demo=1&tab=tells` | `Opening duels`, `Kill timing`, `Copy Op brief`, Wilson-ranked tells, `Copy IGL callouts`, synthetic 2D replay (`C`/`P`/`R` + `Save frame PNG`; real clips behind judge login). |
+| **3. Cloud9 GC & Cloud9 (1 Hz) self-scout** | `Cloud9 GC` / `Cloud9` quick pills → `Self-scout & predictability` | Transparent `1 Hz` precision badge, PI vs WR scatter, `Copy PI brief`. |
+| **4. Match Prep & BO3 Veto** | `/?demo=1&tab=prep&veto=auto` | Diverging `H2HEdgeChart`, 7-step BO3 Veto Simulator with ATK/DEF side calls, formula-safe `Export CSV`, Markdown & Print PDF. |
+| **5. Validation & JetBrains evidence** | `/method?demo=1` · [`AI_SHOWCASE.md`](AI_SHOWCASE.md) | 18,473 held-out damage events, chronological backtest, Qodana `0/0/0`, 9 `.run/` configs, CI green wall. |
+
 ## What a coach gets
 
 | View | What it answers |
@@ -107,7 +117,7 @@ make setup     # Python venv + npm install
 make data      # ingest → prepare → analyze (260,661 landings, 160 teams, 12 maps)
 make dev       # http://localhost:3000   (add ?demo=1 to hide non-Cloud9 names & use synthetic 2D replay)
 make web       # static export in web/out
-cd web && npm run smoke   # zero-dep headless Chrome CDP E2E check (requires local web/public/data/ + npm run build: 10 views + 8 interactive/resilience flows, incl. Copy utility brief, Copy Op brief, Copy PI brief, Map PNG export, Replay Save frame PNG, keyboard shortcuts & CSV export, with live CSP enforced + ?demo=1 privacy guard)
+cd web && npm run smoke   # zero-dep headless Chrome CDP E2E check (requires local web/public/data/ + npm run build: 10 views + 9 interactive/resilience flows, incl. Copy utility brief, Copy Op brief, Copy PI brief, Map PNG export, Replay Save frame PNG, keyboard shortcuts, CSV export & Cloud9 self-scout / 1 Hz badge, with live CSP enforced + ?demo=1 privacy guard)
 ```
 
 **Judge-login hosting (Cloudflare Pages — live):** `https://tells-c9.pages.dev/` (deployed from `web/out` with `web/functions/_middleware.ts` and encrypted env vars `JUDGE_USER` / `JUDGE_PASS`; fails closed with HTTP `401` if unset, sets 7 hardened security headers — `Content-Security-Policy`, `Strict-Transport-Security`, `Permissions-Policy`, `X-Content-Type-Options: nosniff`, `X-Frame-Options: DENY`, `Referrer-Policy: no-referrer`, and `X-Robots-Tag: noindex, nofollow` — plus `Cache-Control: no-store` on `401` and `Cache-Control: private, no-store` on `200`, and ships defense-in-depth `web/public/robots.txt` with `Disallow: /`). Judge credentials are shared privately via Devpost testing instructions, never committed to git.
