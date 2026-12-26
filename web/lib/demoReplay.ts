@@ -31,12 +31,12 @@ export interface PlacedReplayLabel extends ReplayLabelInput {
 }
 
 export function cleanPlantSite(label: string): string {
-  const trimmed = label.trim();
-  const cleaned = trimmed
+  const cleaned = label
+    .trim()
     .replace(/^plant\s+/i, "")
     .replace(/(?:\s+(?:site|plant))+$/i, "")
     .trim();
-  if (!cleaned) return trimmed;
+  if (!cleaned || /^(?:plant|site)$/i.test(cleaned)) return "";
   return cleaned.length === 1 ? cleaned.toUpperCase() : cleaned;
 }
 

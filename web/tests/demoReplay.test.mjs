@@ -340,8 +340,13 @@ function runSuite() {
   assert.equal(cleanPlantSite("Plant C"), "C");
   assert.equal(cleanPlantSite("Plant B"), "B");
   assert.equal(cleanPlantSite("C Site"), "C");
+  assert.equal(cleanPlantSite("A Plant"), "A");
   assert.equal(cleanPlantSite("A Site Plant"), "A");
   assert.equal(cleanPlantSite("plant a site"), "A");
+  assert.equal(cleanPlantSite("Plant"), "");
+  assert.equal(cleanPlantSite("Site"), "");
+  assert.equal(cleanPlantSite("  plant  "), "");
+  assert.equal(cleanPlantSite("Plant Site"), "");
 
   console.log(
     `OK: demoReplay.test.mjs passed (${clip.events.length} walkable events, 1 cue, 1 plant, deterministic, zero GRID keys, label placement verified, plant site normalization verified)`,

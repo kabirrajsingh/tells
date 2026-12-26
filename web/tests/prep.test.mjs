@@ -2,8 +2,11 @@ import assert from "node:assert/strict";
 import { describe, it } from "node:test";
 import {
   buildH2HEdgeSeries,
+  buildPrepCsv,
+  buildPrepCsvFilename,
   buildPrepMarkdown,
   computeH2HSummary,
+  csvEscapeCell,
   edgePp,
   fmtPp,
   overallWr,
@@ -666,5 +669,162 @@ describe("prep helpers", () => {
       buildH2HEdgeSeries([...maps].reverse(), cmp).map((e) => e.map),
       expectedOrder,
     );
+  });
+
+  it("escapes CSV cells and enforces OWASP formula-injection neutralization unless disabled", () => {
+    assert.equal(csvEscapeCell(null), "");
+    assert.equal(csvEscapeCell(undefined), "");
+    assert.equal(csvEscapeCell("Ascent"), "Ascent");
+    assert.equal(csvEscapeCell("a,b"), '"a,b"');
+    assert.equal(csvEscapeCell('say "hi"'), '"say ""hi"""');
+    assert.equal(csvEscapeCell("line1\nline2"), '"line1\nline2"');
+    assert.equal(csvEscapeCell("line1\r\nline2"), '"line1\r\nline2"');
+
+    // Formula-injection guards on strings (including leading whitespace)
+    assert.equal(csvEscapeCell("=SUM(A1)"), "'=SUM(A1)");
+    assert.equal(csvEscapeCell("+cmd"), "'+cmd");
+    assert.equal(csvEscapeCell("-1+1"), "'-1+1");
+    assert.equal(csvEscapeCell("@foo"), "'@foo");
+    assert.equal(csvEscapeCell("  =1+1"), "'  =1+1");
+    assert.equal(csvEscapeCell("\t=1+1"), "'\t=1+1");
+    assert.equal(csvEscapeCell("\r=1+1"), '"\'\r=1+1"');
+
+    // Numeric strings / numbers remain clean when neutralization is disabled (or non-string)
+    assert.equal(csvEscapeCell(-16, false), "-16");
+    assert.equal(csvEscapeCell("-16", false), "-16");
+    assert.equal(csvEscapeCell(-16, true), "-16");
+    assert.equal(csvEscapeCell("=SUM(A1),B1"), "\"'=SUM(A1),B1\"");
+  });
+
+  it("builds sanitized standalone and head-to-head CSV filenames", () => {
+    assert.equal(buildPrepCsvFilename("Cloud9 GC"), "tells-cloud9-gc-map-pool.csv");
+    assert.equal(
+      buildPrepCsvFilename("Opponent A", "Cloud9 GC"),
+      "tells-opponent-a-vs-cloud9-gc-map-pool.csv",
+    );
+    assert.equal(
+      buildPrepCsvFilename("  Team!!! #1 / EU  ", "C9: GC (2026)"),
+      "tells-team-1-eu-vs-c9-gc-2026-map-pool.csv",
+    );
+    assert.equal(buildPrepCsvFilename("!!!", null), "tells-tells-map-pool.csv");
+    assert.equal(buildPrepCsvFilename("Opponent B", ""), "tells-opponent-b-map-pool.csv");
+    const redactedName = buildPrepCsvFilename("Opponent A", "Cloud9 GC");
+    assert.equal(redactedName.includes("alpha"), false);
+  });
+
+  it("builds standalone and H2H RFC 4180 CSV exports with redaction, clean negative Edge_PP, and formula safety", () => {
+    const richScout = {
+      ...opponentTeam,
+      maps: {
+        ...opponentTeam.maps,
+        ascent: {
+          ...opponentTeam.maps.ascent,
+          agents: [
+            ["omen", 20],
+            ["kay/o", 18],
+            ["jett", 16],
+            ["sova", 14],
+            ["killjoy", 12],
+            ["cypher", 2],
+          ],
+        },
+        haven: {
+          ...opponentTeam.maps.haven,
+          agents: [["viper", 25]],
+        },
+        split: {
+          ...opponentTeam.maps.split,
+          evidence: {
+            all: { rounds: 18, wins: 9, games: 2, matches: 2 },
+            attacker: { rounds: 9, wins: undefined, games: 2, matches: 2 },
+            defender: { rounds: 0, wins: 0, games: 2, matches: 2 },
+          },
+        },
+      },
+    };
+
+    const standaloneCsv = buildPrepCsv(
+      richScout,
+      [["ascent", richScout.maps.ascent], ["split", richScout.maps.split]],
+      { demo: true, aliases },
+      null,
+    );
+    assert.equal(standaloneCsv.includes("\r\n"), true);
+    assert.equal(standaloneCsv.replaceAll("\r\n", "").includes("\n"), false);
+    const standaloneRows = standaloneCsv.split("\r\n");
+    assert.equal(standaloneRows.length, 3);
+    assert.equal(standaloneRows[0].split(",").length, 12);
+    assert.equal(
+      standaloneRows[0],
+      "Map,Rounds,Matches,ATK_WR_Pct,ATK_Wins,ATK_Rounds,DEF_WR_Pct,DEF_Wins,DEF_Rounds,ATK_PI,DEF_PI,Top_Agents",
+    );
+    assert.equal(
+      standaloneRows[1],
+      "Ascent,20,2,60,6,10,40,4,10,42,61,Omen; KAY/O; Jett; Sova; Killjoy",
+    );
+    assert.equal(standaloneRows[2], "Split,18,2,,,9,,0,0,,,");
+
+    const h2hCsv = buildPrepCsv(
+      richScout,
+      [
+        ["ascent", richScout.maps.ascent],
+        ["haven", richScout.maps.haven],
+        ["bind", richScout.maps.bind],
+        ["split", richScout.maps.split],
+      ],
+      { demo: true, aliases },
+      c9gcTeam,
+    );
+    const h2hRows = h2hCsv.split("\r\n");
+    assert.equal(h2hRows.length, 5);
+    assert.equal(h2hRows[0].split(",").length, 19);
+    assert.equal(
+      h2hRows[0],
+      "Map,Rounds,Matches,ATK_WR_Pct,ATK_Wins,ATK_Rounds,DEF_WR_Pct,DEF_Wins,DEF_Rounds,ATK_PI,DEF_PI,Top_Agents,Compare_Team,Compare_WR_Pct,Compare_Wins,Compare_Rounds,Edge_PP,Veto_Lean,Low_Sample",
+    );
+    assert.equal(
+      h2hRows[1],
+      "Ascent,20,2,60,6,10,40,4,10,42,61,Omen; KAY/O; Jett; Sova; Killjoy,Cloud9 GC,64,16,25,14,PICK,no",
+    );
+    // Negative Edge_PP must remain clean numeric -16 (unquoted and unprefixed)
+    assert.equal(
+      h2hRows[2],
+      "Haven,25,3,58,7,12,54,7,13,33,50,Viper,Cloud9 GC,40,10,25,-16,BAN,no",
+    );
+    assert.equal(
+      h2hRows[3],
+      "Bind,12,1,17,1,6,33,2,6,,,,Cloud9 GC,90,18,20,65,,yes",
+    );
+    assert.equal(
+      h2hRows[4],
+      "Split,18,2,,,9,,0,0,,,,Cloud9 GC,,,,,,",
+    );
+
+    // Demo redaction hides real non-C9 compare team names and neutralizes formula-like names
+    const formulaCmp = {
+      ...opponentTeam,
+      id: "cmp-formula",
+      name: "=HYPERLINK(\"http://x\",\"boom\")",
+      isC9: false,
+      maps: {
+        ascent: makeMap({ rounds: 20, wins: 10 }),
+      },
+    };
+    const redactedCmpCsv = buildPrepCsv(
+      c9gcTeam,
+      [["ascent", c9gcTeam.maps.ascent]],
+      { demo: true, aliases: new Map([["cmp-formula", "Opponent Z"]]) },
+      formulaCmp,
+    );
+    assert.equal(redactedCmpCsv.includes("HYPERLINK"), false);
+    assert.ok(redactedCmpCsv.includes(",Opponent Z,50,10,20,-14,BAN,no"));
+
+    const liveFormulaCmpCsv = buildPrepCsv(
+      c9gcTeam,
+      [["ascent", c9gcTeam.maps.ascent]],
+      { demo: false, aliases: new Map() },
+      formulaCmp,
+    );
+    assert.ok(liveFormulaCmpCsv.includes(",\"'=HYPERLINK(\"\"http://x\"\",\"\"boom\"\")\",50,10,20,-14,BAN,no"));
   });
 });

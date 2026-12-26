@@ -6,6 +6,8 @@ import { agentTitle, fillText, mapTitle, type NameCtx, pct, sideWord, teamName }
 import {
   BADGE_LABEL,
   buildH2HEdgeSeries,
+  buildPrepCsv,
+  buildPrepCsvFilename,
   buildPrepMarkdown,
   computeH2HSummary,
   edgePp,
@@ -241,6 +243,8 @@ export default function PrepDossier({
   const [printDate, setPrintDate] = useState<string>("");
   const [copyStatus, setCopyStatus] = useState<"idle" | "copied" | "error">("idle");
   const copyTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const [csvStatus, setCsvStatus] = useState<"idle" | "done" | "error">("idle");
+  const csvTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
 
   const isControlled = onCompareChange !== undefined;
   const activeCompareId = isControlled ? (compareId ?? null) : localCompareId;
@@ -253,6 +257,7 @@ export default function PrepDossier({
     setPrintDate(new Date().toISOString().slice(0, 10));
     return () => {
       if (copyTimerRef.current) clearTimeout(copyTimerRef.current);
+      if (csvTimerRef.current) clearTimeout(csvTimerRef.current);
     };
   }, []);
 
@@ -339,10 +344,22 @@ export default function PrepDossier({
 
   useEffect(() => {
     setVetoPicks([]);
+    if (csvTimerRef.current) {
+      clearTimeout(csvTimerRef.current);
+      csvTimerRef.current = null;
+    }
+    setCsvStatus("idle");
   }, [team.id, activeCompareId]);
 
   useEffect(() => {
-    if (!compareTeam || compareTeam.id !== activeCompareId || vetoPool.length < 3) return;
+    if (!compareTeam || compareTeam.id !== activeCompareId) return;
+    if (vetoPool.length < 3) {
+      setVetoPicks((cur) => (cur.length === 0 ? cur : []));
+      if (onVetoParamChange && vetoParam != null) {
+        onVetoParamChange(null);
+      }
+      return;
+    }
     if (vetoParam === "auto") {
       const next = suggestBo3Veto(vetoPool).slice(0, maxEditable);
       setVetoPicks((cur) => (sameStringList(cur, next) ? cur : next));
@@ -441,6 +458,29 @@ export default function PrepDossier({
     copyTimerRef.current = setTimeout(() => setCopyStatus("idle"), 2000);
   }
 
+  function exportCsv() {
+    if (csvTimerRef.current) clearTimeout(csvTimerRef.current);
+    let a: HTMLAnchorElement | null = null;
+    try {
+      const csv = buildPrepCsv(team, maps, ctx, compareTeam);
+      const filename = buildPrepCsvFilename(scoutName, compareTeam ? compareName : null);
+      a = document.createElement("a");
+      a.download = filename;
+      a.href = `data:text/csv;charset=utf-8,${encodeURIComponent(csv)}`;
+      document.body.appendChild(a);
+      a.click();
+      setCsvStatus("done");
+    } catch {
+      setCsvStatus("error");
+    } finally {
+      a?.remove();
+    }
+    csvTimerRef.current = setTimeout(() => {
+      csvTimerRef.current = null;
+      setCsvStatus("idle");
+    }, 2000);
+  }
+
   return (
     <div className="prep-dossier">
       <div className="prep-header">
@@ -497,6 +537,22 @@ export default function PrepDossier({
           )}
         </div>
         <div className="prep-actions no-print">
+          <button
+            type="button"
+            className="btn"
+            aria-label="Export map pool as CSV"
+            disabled={maps.length === 0}
+            onClick={exportCsv}
+          >
+            {csvStatus === "done" ? "CSV saved" : csvStatus === "error" ? "CSV failed" : "Export CSV"}
+          </button>
+          <span className="sr-only" role="status" aria-live="polite">
+            {csvStatus === "done"
+              ? "Exported map pool CSV."
+              : csvStatus === "error"
+                ? "Could not export map pool CSV."
+                : ""}
+          </span>
           <button type="button" className="btn" onClick={copyMarkdownBrief}>
             {copyStatus === "copied" ? "Copied!" : copyStatus === "error" ? "Copy failed" : "Copy Markdown Brief"}
           </button>

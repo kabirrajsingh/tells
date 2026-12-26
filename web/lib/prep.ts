@@ -58,8 +58,109 @@ export interface H2HBarEntry {
 // Inline pure equivalents of format.ts so this module has zero runtime relative imports
 // and runs directly under Node's native TypeScript stripping as well as Next/tsc bundler mode.
 const mapTitle = (m: string) => m.charAt(0).toUpperCase() + m.slice(1);
+const agentTitleInline = (a: string | null | undefined) =>
+  !a ? "?" : a.toLowerCase() === "kay/o" ? "KAY/O" : a.charAt(0).toUpperCase() + a.slice(1);
 const sideWord = (s: Side) => (s === "attacker" ? "Attack" : "Defence");
 const pct = (k: number, n: number) => (n ? `${Math.round((100 * k) / n)}%` : "–");
+
+export function csvEscapeCell(value: string | number | null | undefined, neutralizeFormula = true): string {
+  if (value == null) return "";
+  let s = String(value);
+  if (
+    neutralizeFormula &&
+    typeof value === "string" &&
+    (/^[=+\-@\t\r]/.test(s) || /^[=+\-@\t\r]/.test(s.trimStart()))
+  ) {
+    s = "'" + s;
+  }
+  return /[",\r\n]/.test(s) ? `"${s.replaceAll('"', '""')}"` : s;
+}
+
+export function buildPrepCsvFilename(teamLabel: string, compareLabel?: string | null): string {
+  const slug = (raw: string) =>
+    String(raw ?? "")
+      .toLowerCase()
+      .replace(/[^a-z0-9]+/g, "-")
+      .replace(/^-+|-+$/g, "") || "tells";
+  return `tells-${slug(teamLabel)}${compareLabel ? `-vs-${slug(compareLabel)}` : ""}-map-pool.csv`;
+}
+
+export function buildPrepCsv(
+  team: TeamDoc,
+  maps: [string, TeamMap][],
+  ctx: NameCtx,
+  compareTeam: TeamDoc | null,
+): string {
+  void team;
+  const header = [
+    "Map",
+    "Rounds",
+    "Matches",
+    "ATK_WR_Pct",
+    "ATK_Wins",
+    "ATK_Rounds",
+    "DEF_WR_Pct",
+    "DEF_Wins",
+    "DEF_Rounds",
+    "ATK_PI",
+    "DEF_PI",
+    "Top_Agents",
+  ];
+  if (compareTeam) {
+    header.push(
+      "Compare_Team",
+      "Compare_WR_Pct",
+      "Compare_Wins",
+      "Compare_Rounds",
+      "Edge_PP",
+      "Veto_Lean",
+      "Low_Sample",
+    );
+  }
+  const compareName = compareTeam ? teamName(compareTeam, ctx) : "";
+  const rows: string[] = [header.map((h) => csvEscapeCell(h, true)).join(",")];
+  for (const [m, d] of maps) {
+    const atkW = d.evidence.attacker.wins;
+    const atkR = d.evidence.attacker.rounds;
+    const defW = d.evidence.defender.wins;
+    const defR = d.evidence.defender.rounds;
+    const cells: string[] = [
+      csvEscapeCell(mapTitle(m), true),
+      csvEscapeCell(d.evidence.all.rounds, false),
+      csvEscapeCell(d.evidence.all.matches, false),
+      csvEscapeCell(atkW != null && atkR > 0 ? Math.round((100 * atkW) / atkR) : "", false),
+      csvEscapeCell(atkW ?? "", false),
+      csvEscapeCell(atkR, false),
+      csvEscapeCell(defW != null && defR > 0 ? Math.round((100 * defW) / defR) : "", false),
+      csvEscapeCell(defW ?? "", false),
+      csvEscapeCell(defR, false),
+      csvEscapeCell(d.pi.attacker ? Math.round(d.pi.attacker.value * 100) : "", false),
+      csvEscapeCell(d.pi.defender ? Math.round(d.pi.defender.value * 100) : "", false),
+      csvEscapeCell(
+        d.agents
+          .slice(0, 5)
+          .map(([ag]) => agentTitleInline(ag))
+          .join("; "),
+        true,
+      ),
+    ];
+    if (compareTeam) {
+      const edge = edgePp(d, compareTeam.maps[m]);
+      const tag = vetoTag(edge);
+      cells.push(
+        csvEscapeCell(compareName, true),
+        csvEscapeCell(edge ? Math.round((100 * edge.cmpWr.wins) / edge.cmpWr.rounds) : "", false),
+        csvEscapeCell(edge ? edge.cmpWr.wins : "", false),
+        csvEscapeCell(edge ? edge.cmpWr.rounds : "", false),
+        csvEscapeCell(edge ? edge.pp : "", false),
+        csvEscapeCell(tag ?? "", true),
+        csvEscapeCell(edge ? (edge.lowSample ? "yes" : "no") : "", true),
+      );
+    }
+    rows.push(cells.join(","));
+  }
+  return rows.join("\r\n");
+}
 
 function teamName(t: { id: string; name: string; isC9: boolean }, ctx: NameCtx): string {
   if (!ctx.demo || t.isC9) return t.name;

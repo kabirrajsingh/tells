@@ -1139,12 +1139,93 @@ async function main() {
             4000,
           ));
 
+        const csvRes = await cdp.eval(`
+          (async () => {
+            const origClick = HTMLAnchorElement.prototype.click;
+            let captured = null;
+            let resolveCapture = null;
+            const capturedPromise = new Promise((resolve) => {
+              resolveCapture = resolve;
+            });
+            HTMLAnchorElement.prototype.click = function () {
+              captured = {
+                download: this.download ?? "",
+                href: this.href ?? "",
+              };
+              if (resolveCapture) resolveCapture(captured);
+            };
+            let btnFound = false;
+            try {
+              const btn = document.querySelector("button[aria-label='Export map pool as CSV']");
+              if (!btn) {
+                return { btnFound: false, download: null, href: "" };
+              }
+              btnFound = true;
+              btn.click();
+              if (!captured) {
+                await Promise.race([
+                  capturedPromise,
+                  new Promise((resolve) => setTimeout(resolve, 1500)),
+                ]);
+              }
+            } finally {
+              HTMLAnchorElement.prototype.click = origClick;
+            }
+            return {
+              btnFound,
+              download: captured?.download ?? null,
+              href: typeof captured?.href === "string" ? captured.href : "",
+            };
+          })()
+        `);
+
+        const expectedCsvHeader =
+          "Map,Rounds,Matches,ATK_WR_Pct,ATK_Wins,ATK_Rounds,DEF_WR_Pct,DEF_Wins,DEF_Rounds,ATK_PI,DEF_PI,Top_Agents,Compare_Team,Compare_WR_Pct,Compare_Wins,Compare_Rounds,Edge_PP,Veto_Lean,Low_Sample";
+        const csvPrefix = "data:text/csv;charset=utf-8,";
         const issues = await checkBucketAndPrivacy(label, true);
         if (!autoFilledOk) issues.push(`Auto-suggest BO3 did not fill all ${totalSlots} slots`);
         else if (!undoOk) issues.push(`Single-click Undo did not step back to ${expectedAfterUndo} picks`);
         else if (!resetOk) issues.push("Reset did not clear veto slots and ?veto param");
+
+        let csvLineCount = 0;
+        if (!csvRes.btnFound) {
+          issues.push("Export map pool as CSV button not found");
+        } else {
+          const dl = String(csvRes.download ?? "");
+          if (!dl.startsWith("tells-") || !dl.endsWith("-map-pool.csv")) {
+            issues.push(`unexpected CSV download filename: ${JSON.stringify(privacy.redact(dl))}`);
+          }
+          if (!csvRes.href.startsWith(csvPrefix)) {
+            issues.push("CSV href does not start with data:text/csv;charset=utf-8,");
+          } else {
+            let decodedCsv = "";
+            let decodeOk = false;
+            try {
+              decodedCsv = decodeURIComponent(csvRes.href.slice(csvPrefix.length));
+              decodeOk = true;
+            } catch {
+              issues.push("CSV data URL failed decodeURIComponent");
+            }
+            if (decodeOk) {
+              const csvLines = decodedCsv.split(/\r?\n/);
+              csvLineCount = csvLines.length;
+              if (csvLines[0] !== expectedCsvHeader) {
+                issues.push("CSV header row did not match expected schema");
+              }
+              if (csvLines.length < 4) {
+                issues.push(`CSV expected >= 4 lines (header + >= 3 map rows), got ${csvLines.length}`);
+              }
+              const csvLeaks = privacy.findLeaks([dl, decodedCsv].join(" "));
+              privacyScopesChecked += 1;
+              if (csvLeaks.count > 0) {
+                totalPrivacyLeaks += csvLeaks.count;
+                issues.push(`csvLeak=[REDACTED_COUNT=${csvLeaks.count}, lens=${csvLeaks.lengths.join(",")}]`);
+              }
+            }
+          }
+        }
         if (issues.length) fail(label, issues.join("; "));
-        else pass(label, `${totalSlots} slots filled → undo stepped back 1 (${expectedAfterUndo} picks) → reset cleared`);
+        else pass(label, `${totalSlots} slots filled → undo stepped back 1 (${expectedAfterUndo} picks) → reset cleared; CSV exported (${csvRes.download}, ${csvLineCount} lines, 0 leaks)`);
       }
     }
 
