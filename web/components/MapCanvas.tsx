@@ -428,6 +428,7 @@ export default function MapCanvas({
       exportTimerRef.current = setTimeout(() => setExportState("idle"), 2000);
       return;
     }
+    let a: HTMLAnchorElement | null = null;
     try {
       const scale = cv.width / cw;
       const banner = composeExportBanner(exportMeta.title, exportMeta.subtitle);
@@ -458,15 +459,58 @@ export default function MapCanvas({
       ctx.fillText("TELLS", cw - 12, 26);
       ctx.setTransform(1, 0, 0, 1, 0, 0);
       ctx.drawImage(cv, 0, barPx);
-      const a = document.createElement("a");
+      if (heatLayer && heat && cw >= 220) {
+        const [r, g, b] = heat.color;
+        ctx.save();
+        ctx.setTransform(scale, 0, 0, scale, 0, 0);
+        ctx.font = "500 9.5px system-ui, -apple-system, sans-serif";
+        const pad = 8;
+        const gap = 6;
+        const gw = 44;
+        const gh = 6;
+        const lh = 20;
+        const lowLabel = "Low";
+        const highLabel = "High density";
+        const lowW = ctx.measureText(lowLabel).width;
+        const highW = ctx.measureText(highLabel).width;
+        const lw = Math.ceil(pad * 2 + lowW + gap + gw + gap + highW);
+        const lx = cw - lw - 10;
+        const ly = banner.barHeight + ch - 30;
+        ctx.fillStyle = "rgba(13,17,23,0.88)";
+        ctx.strokeStyle = "#2a3544";
+        ctx.lineWidth = 1;
+        ctx.beginPath();
+        ctx.roundRect(lx, ly, lw, lh, 6);
+        ctx.fill();
+        ctx.stroke();
+        ctx.fillStyle = "#9aa6b6";
+        ctx.textAlign = "left";
+        ctx.textBaseline = "middle";
+        const midY = ly + lh / 2;
+        ctx.fillText(lowLabel, lx + pad, midY);
+        const gx = lx + pad + lowW + gap;
+        const gy = ly + (lh - gh) / 2;
+        const grad = ctx.createLinearGradient(gx, 0, gx + gw, 0);
+        grad.addColorStop(0, `rgba(${r},${g},${b},0.14)`);
+        grad.addColorStop(1, `rgba(${r},${g},${b},0.92)`);
+        ctx.fillStyle = grad;
+        ctx.beginPath();
+        ctx.roundRect(gx, gy, gw, gh, 3);
+        ctx.fill();
+        ctx.fillStyle = "#9aa6b6";
+        ctx.fillText(highLabel, gx + gw + gap, midY);
+        ctx.restore();
+      }
+      a = document.createElement("a");
       a.download = exportMeta.filename;
       a.href = out.toDataURL("image/png");
       document.body.appendChild(a);
       a.click();
-      a.remove();
       setExportState("done");
     } catch {
       setExportState("error");
+    } finally {
+      a?.remove();
     }
     exportTimerRef.current = setTimeout(() => setExportState("idle"), 2000);
   }
@@ -564,53 +608,69 @@ export default function MapCanvas({
 
   return (
     <div ref={wrapRef} className="map-wrap">
-      <div
-        className={`map-stage${zoom > 1.01 ? " zoomed" : ""}${dragging && zoom > 1.01 ? " dragging" : ""}`}
-        style={{ width: cw, height: ch, overflow: "hidden" }}
-        tabIndex={0}
-        role="group"
-        aria-label={`Interactive map ${map.map}. Use plus, minus, or zero to zoom, and arrow keys to pan when zoomed.`}
-        onKeyDown={onKeyDown}
-      >
-        <canvas
-          ref={canvasRef}
-          style={{ cursor: zoom > 1.01 ? undefined : "default" }}
-          onDoubleClick={() => { if (zoom > 1.01) resetView(); }}
-          onPointerDown={onDown}
-          onPointerMove={onMove}
-          onPointerUp={onUp}
-          onPointerCancel={onUp}
-          onMouseLeave={() => { dragRef.current = null; setDragging(false); setHover(null); }}
-          role="img"
-          aria-label={`Map ${map.map} drawn from player positions, with overlays`}
-        />
-        <div className="map-zoom no-print">
-          <button type="button" onClick={() => applyZoom(zoom * 1.25)} title="Zoom in" aria-label="Zoom in">+</button>
-          <button type="button" onClick={() => applyZoom(zoom / 1.25)} title="Zoom out" aria-label="Zoom out">−</button>
-          {zoom > 1.01 && (
-            <button type="button" onClick={resetView} title="Reset view" aria-label={`Reset zoom from ${zoom.toFixed(1)}x to 1x`}>
-              {zoom.toFixed(1)}×
-            </button>
-          )}
-          {exportMeta && (
-            <>
-              <button
-                type="button"
-                className="map-export-btn"
-                aria-label="Export tactical map as PNG"
-                title="Download labeled map PNG for prep decks"
-                onClick={handleExportPng}
-              >
-                {exportState === "done" ? "✓" : exportState === "error" ? "!" : "PNG"}
+      <div className="map-stage-outer" style={{ width: cw }}>
+        <div
+          className={`map-stage${zoom > 1.01 ? " zoomed" : ""}${dragging && zoom > 1.01 ? " dragging" : ""}`}
+          style={{ width: cw, height: ch, overflow: "hidden" }}
+          tabIndex={0}
+          role="group"
+          aria-label={`Interactive map ${map.map}. Use plus, minus, or zero to zoom, and arrow keys to pan when zoomed.`}
+          onKeyDown={onKeyDown}
+        >
+          <canvas
+            ref={canvasRef}
+            style={{ cursor: zoom > 1.01 ? undefined : "default" }}
+            onDoubleClick={() => { if (zoom > 1.01) resetView(); }}
+            onPointerDown={onDown}
+            onPointerMove={onMove}
+            onPointerUp={onUp}
+            onPointerCancel={onUp}
+            onMouseLeave={() => { dragRef.current = null; setDragging(false); setHover(null); }}
+            role="img"
+            aria-label={`Map ${map.map} drawn from player positions, with overlays`}
+          />
+          <div className="map-zoom no-print">
+            <button type="button" onClick={() => applyZoom(zoom * 1.25)} title="Zoom in" aria-label="Zoom in">+</button>
+            <button type="button" onClick={() => applyZoom(zoom / 1.25)} title="Zoom out" aria-label="Zoom out">−</button>
+            {zoom > 1.01 && (
+              <button type="button" onClick={resetView} title="Reset view" aria-label={`Reset zoom from ${zoom.toFixed(1)}x to 1x`}>
+                {zoom.toFixed(1)}×
               </button>
-              <span className="sr-only" role="status" aria-live="polite">
-                {exportState === "done"
-                  ? "Exported tactical map PNG."
-                  : exportState === "error"
-                    ? "Could not export map PNG."
-                    : ""}
-              </span>
-            </>
+            )}
+            {exportMeta && (
+              <>
+                <button
+                  type="button"
+                  className="map-export-btn"
+                  aria-label="Export tactical map as PNG"
+                  title="Download labeled map PNG for prep decks"
+                  onClick={handleExportPng}
+                >
+                  {exportState === "done" ? "✓" : exportState === "error" ? "!" : "PNG"}
+                </button>
+                <span className="sr-only" role="status" aria-live="polite">
+                  {exportState === "done"
+                    ? "Exported tactical map PNG."
+                    : exportState === "error"
+                      ? "Could not export map PNG."
+                      : ""}
+                </span>
+              </>
+            )}
+          </div>
+          {hover && (
+            <div
+              className="tooltip"
+              style={{
+                left: hover.x > cw - 240 ? Math.max(8, hover.x - 14) : hover.x + 14,
+                top: hover.y > ch - 84 ? Math.max(8, hover.y - 10) : hover.y + 10,
+                transform: `${hover.x > cw - 240 ? "translateX(-100%)" : "translateX(0)"} ${hover.y > ch - 84 ? "translateY(-100%)" : "translateY(0)"}`,
+              }}
+            >
+              {hover.tip.split("\n").map((l, i) => (
+                <div key={i} className={i === 0 ? "tt-head" : undefined}>{l}</div>
+              ))}
+            </div>
           )}
         </div>
         {heatLayer && heat && (
@@ -623,20 +683,6 @@ export default function MapCanvas({
               }}
             />
             <span>High density</span>
-          </div>
-        )}
-        {hover && (
-          <div
-            className="tooltip"
-            style={{
-              left: hover.x > cw - 240 ? Math.max(8, hover.x - 14) : hover.x + 14,
-              top: hover.y > ch - 84 ? Math.max(8, hover.y - 10) : hover.y + 10,
-              transform: `${hover.x > cw - 240 ? "translateX(-100%)" : "translateX(0)"} ${hover.y > ch - 84 ? "translateY(-100%)" : "translateY(0)"}`,
-            }}
-          >
-            {hover.tip.split("\n").map((l, i) => (
-              <div key={i} className={i === 0 ? "tt-head" : undefined}>{l}</div>
-            ))}
           </div>
         )}
       </div>

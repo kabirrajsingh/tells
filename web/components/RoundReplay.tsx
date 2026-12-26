@@ -2,6 +2,7 @@
 
 import { useEffect, useMemo, useRef, useState } from "react";
 import { cleanPlantSite, placeReplayLabels, type ReplayLabelInput, type ReplayObstacle } from "@/lib/demoReplay";
+import { buildReplayFrameFilename, composeExportBanner } from "@/lib/exportMap";
 import { agentTitle, mapTitle } from "@/lib/format";
 import type { DecodedMap, ReplayClip } from "@/lib/types";
 
@@ -16,6 +17,16 @@ interface Props {
 
 const MIN_T = -3;
 const MAX_T = 65;
+
+function fmtSignedT(sec: number): string {
+  const rounded = Number(sec.toFixed(1)) || 0;
+  return rounded >= 0 ? `+${rounded.toFixed(1)} s` : `−${Math.abs(rounded).toFixed(1)} s`;
+}
+
+function fmtFeedT(sec: number): string {
+  const rounded = Number(sec.toFixed(1)) || 0;
+  return rounded < 0 ? `−${Math.abs(rounded).toFixed(1)} s` : `${rounded.toFixed(1)} s`;
+}
 
 function clipEndT(clip: ReplayClip | undefined): number {
   if (!clip?.events.length) return MAX_T;
@@ -83,14 +94,23 @@ export default function RoundReplay({ map, clips, title, demoNote, initialT, onC
     () => clips.length > 0 && initialT == null && !prefersReducedMotion(),
   );
   const [speed, setSpeed] = useState<number>(1);
+  const [frameExportState, setFrameExportState] = useState<"idle" | "done" | "error">("idle");
   const canvasRef = useRef<HTMLCanvasElement>(null);
   const modalRef = useRef<HTMLDivElement>(null);
   const closeBtnRef = useRef<HTMLButtonElement>(null);
+  const frameExportTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const frameExportReqRef = useRef(0);
   const onCloseRef = useRef(onClose);
   onCloseRef.current = onClose;
 
   const clip = clips[clipIdx] ?? clips[0];
   const hasClip = Boolean(clip);
+  const cueEvt = clip?.events.find((e) => e.kind === "cue") ?? null;
+  const plantEvt = clip?.events.find((e) => e.kind === "plant") ?? null;
+  const cueEvtRef = useRef(cueEvt);
+  cueEvtRef.current = cueEvt;
+  const plantEvtRef = useRef(plantEvt);
+  plantEvtRef.current = plantEvt;
   const endT = useMemo(() => clipEndT(clip), [clip]);
   const endTRef = useRef(endT);
   endTRef.current = endT;
@@ -105,6 +125,97 @@ export default function RoundReplay({ map, clips, title, demoNote, initialT, onC
     setT(clamped);
     return clamped;
   };
+  const setClampedTRef = useRef(setClampedT);
+  setClampedTRef.current = setClampedT;
+
+  useEffect(() => {
+    frameExportReqRef.current += 1;
+    if (frameExportTimerRef.current) {
+      clearTimeout(frameExportTimerRef.current);
+      frameExportTimerRef.current = null;
+    }
+    setFrameExportState("idle");
+    return () => {
+      frameExportReqRef.current += 1;
+      if (frameExportTimerRef.current) {
+        clearTimeout(frameExportTimerRef.current);
+        frameExportTimerRef.current = null;
+      }
+    };
+  }, [clipIdx]);
+
+  function handleSaveFramePng() {
+    const reqId = ++frameExportReqRef.current;
+    if (frameExportTimerRef.current) {
+      clearTimeout(frameExportTimerRef.current);
+      frameExportTimerRef.current = null;
+    }
+    const cv = canvasRef.current;
+    const cw = 640;
+    if (!cv || cv.width <= 0 || cv.height <= 0 || cw <= 0 || !clip) {
+      if (frameExportReqRef.current !== reqId) return;
+      setFrameExportState("error");
+      frameExportTimerRef.current = setTimeout(() => {
+        if (frameExportReqRef.current !== reqId) return;
+        frameExportTimerRef.current = null;
+        setFrameExportState("idle");
+      }, 2000);
+      return;
+    }
+    let a: HTMLAnchorElement | null = null;
+    try {
+      const scale = cv.width / cw;
+      const banner = composeExportBanner(
+        title,
+        `${mapTitle(map.map)} · Example ${clipIdx + 1} (${clip.round}) · ${fmtSignedT(t)} · ${demoNote ? "Synthetic preview" : "Event-based replay"}`,
+      );
+      const out = document.createElement("canvas");
+      const barPx = Math.round(banner.barHeight * scale);
+      out.width = cv.width;
+      out.height = cv.height + barPx;
+      const ctx = out.getContext("2d");
+      if (!ctx) throw new Error("2D context unavailable");
+      ctx.fillStyle = "#0d1117";
+      ctx.fillRect(0, 0, out.width, out.height);
+      const linePx = Math.max(1, Math.round(scale));
+      ctx.fillStyle = "#1e2733";
+      ctx.fillRect(0, barPx - linePx, out.width, linePx);
+      ctx.setTransform(scale, 0, 0, scale, 0, 0);
+      const maxTextW = Math.max(60, cw - 76);
+      ctx.textAlign = "left";
+      ctx.textBaseline = "alphabetic";
+      ctx.font = "600 13px system-ui, -apple-system, sans-serif";
+      ctx.fillStyle = "#e6edf3";
+      ctx.fillText(banner.title, 12, 18, maxTextW);
+      ctx.font = "400 11px system-ui, -apple-system, sans-serif";
+      ctx.fillStyle = "#9aa6b6";
+      ctx.fillText(banner.subtitle, 12, 34, maxTextW);
+      ctx.textAlign = "right";
+      ctx.font = "700 11px system-ui, -apple-system, sans-serif";
+      ctx.fillStyle = "#5fd3b8";
+      ctx.fillText("TELLS", cw - 12, 26);
+      ctx.setTransform(1, 0, 0, 1, 0, 0);
+      ctx.drawImage(cv, 0, barPx);
+      a = document.createElement("a");
+      a.download = buildReplayFrameFilename(map.map, clipIdx + 1, t);
+      a.href = out.toDataURL("image/png");
+      document.body.appendChild(a);
+      a.click();
+      if (frameExportReqRef.current !== reqId) return;
+      setFrameExportState("done");
+    } catch {
+      if (frameExportReqRef.current !== reqId) return;
+      setFrameExportState("error");
+    } finally {
+      a?.remove();
+    }
+    if (frameExportReqRef.current !== reqId) return;
+    frameExportTimerRef.current = setTimeout(() => {
+      if (frameExportReqRef.current !== reqId) return;
+      frameExportTimerRef.current = null;
+      setFrameExportState("idle");
+    }, 2000);
+  }
 
   const togglePlay = () => {
     if (!hasClip) return;
@@ -183,6 +294,32 @@ export default function RoundReplay({ map, clips, title, demoNote, initialT, onC
         if (tag === "BUTTON" || tag === "INPUT" || tag === "SELECT" || tag === "TEXTAREA" || tag === "A") return;
         e.preventDefault();
         togglePlayRef.current();
+        return;
+      }
+      if (e.key === "c" || e.key === "C" || e.key === "p" || e.key === "P" || e.key === "r" || e.key === "R") {
+        if (e.ctrlKey || e.metaKey || e.altKey || e.isComposing || e.repeat) return;
+        const tag = (e.target as HTMLElement | null)?.tagName;
+        if (tag === "INPUT" || tag === "SELECT" || tag === "TEXTAREA") return;
+        if (e.key === "c" || e.key === "C") {
+          if (!cueEvtRef.current) return;
+          e.preventDefault();
+          playingRef.current = false;
+          setPlaying(false);
+          setClampedTRef.current(cueEvtRef.current.t + 0.2, endTRef.current);
+          return;
+        }
+        if (e.key === "p" || e.key === "P") {
+          if (!plantEvtRef.current) return;
+          e.preventDefault();
+          playingRef.current = false;
+          setPlaying(false);
+          setClampedTRef.current(plantEvtRef.current.t + 0.2, endTRef.current);
+          return;
+        }
+        e.preventDefault();
+        setClampedTRef.current(MIN_T, endTRef.current);
+        playingRef.current = true;
+        setPlaying(true);
       }
     };
     window.addEventListener("keydown", onKeyDown);
@@ -494,11 +631,12 @@ export default function RoundReplay({ map, clips, title, demoNote, initialT, onC
 
   if (!clip) return null;
 
-  const cueEvt = clip.events.find((e) => e.kind === "cue") ?? null;
-  const plantEvt = clip.events.find((e) => e.kind === "plant") ?? null;
   const keyMarkers = clip.events.filter((e) => e.kind === "cue" || e.kind === "plant");
   const spanT = Math.max(0.001, endT - MIN_T);
-  const fmtJumpT = (sec: number) => `${sec >= 0 ? "+" : ""}${Math.round(sec)}s`;
+  const fmtJumpT = (sec: number) => {
+    const r = Math.round(sec) || 0;
+    return r >= 0 ? `+${r}s` : `−${Math.abs(r)}s`;
+  };
   const roundedT = Math.round(t) || 0;
   const scrubberValueText = t < 0 ? (roundedT < 0 ? `Buy phase (${roundedT} seconds)` : "Buy phase") : `${roundedT} seconds`;
 
@@ -557,7 +695,7 @@ export default function RoundReplay({ map, clips, title, demoNote, initialT, onC
             </div>
           </div>
           <div className="replay-feed">
-            <h4>Event feed <small>t = {t >= 0 ? `+${t.toFixed(1)}` : t.toFixed(1)} s</small></h4>
+            <h4>Event feed <small>t = {fmtSignedT(t)}</small></h4>
             {recentFeed.length === 0 && <p className="muted" style={{ fontSize: 12 }}>Waiting for cues…</p>}
             {recentFeed.map((e, i) => {
               let text: string;
@@ -573,7 +711,7 @@ export default function RoundReplay({ map, clips, title, demoNote, initialT, onC
               }
               return (
                 <div key={i} className={`feed-row k-${e.kind}`}>
-                  <span className="feed-t">{e.t.toFixed(1)}s</span>
+                  <span className="feed-t">{fmtFeedT(e.t)}</span>
                   <span>{text}</span>
                 </div>
               );
@@ -581,36 +719,48 @@ export default function RoundReplay({ map, clips, title, demoNote, initialT, onC
           </div>
         </div>
 
-        {(cueEvt || plantEvt) && (
-          <div className="replay-jumps">
-            {cueEvt && (
-              <button
-                type="button"
-                className="chip replay-jump-cue"
-                onClick={() => {
-                  playingRef.current = false;
-                  setPlaying(false);
-                  setClampedT(cueEvt.t + 0.2, endT);
-                }}
-              >
-                Jump to Cue ({fmtJumpT(cueEvt.t)})
-              </button>
-            )}
-            {plantEvt && (
-              <button
-                type="button"
-                className="chip replay-jump-plant"
-                onClick={() => {
-                  playingRef.current = false;
-                  setPlaying(false);
-                  setClampedT(plantEvt.t + 0.2, endT);
-                }}
-              >
-                Jump to Plant ({fmtJumpT(plantEvt.t)})
-              </button>
-            )}
-          </div>
-        )}
+        <div className="replay-jumps">
+          {cueEvt && (
+            <button
+              type="button"
+              className="chip replay-jump-cue"
+              onClick={() => {
+                playingRef.current = false;
+                setPlaying(false);
+                setClampedT(cueEvt.t + 0.2, endT);
+              }}
+            >
+              Jump to Cue ({fmtJumpT(cueEvt.t)})
+            </button>
+          )}
+          {plantEvt && (
+            <button
+              type="button"
+              className="chip replay-jump-plant"
+              onClick={() => {
+                playingRef.current = false;
+                setPlaying(false);
+                setClampedT(plantEvt.t + 0.2, endT);
+              }}
+            >
+              Jump to Plant ({fmtJumpT(plantEvt.t)})
+            </button>
+          )}
+          <button
+            type="button"
+            className="chip replay-save-btn"
+            onClick={handleSaveFramePng}
+          >
+            {frameExportState === "done" ? "Saved PNG!" : frameExportState === "error" ? "Export failed" : "Save frame PNG"}
+          </button>
+          <span className="sr-only" role="status" aria-live="polite">
+            {frameExportState === "done"
+              ? "Saved replay frame as PNG."
+              : frameExportState === "error"
+                ? "Failed to save replay frame PNG."
+                : ""}
+          </span>
+        </div>
 
         <div className="replay-controls">
           <button type="button" className="btn" onClick={togglePlay}>

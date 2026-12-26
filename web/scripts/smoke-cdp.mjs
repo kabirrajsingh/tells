@@ -1091,6 +1091,69 @@ async function main() {
             fail(label, "replay dialog/canvas/controls did not render");
           } else {
             const overflowLocked = await cdp.eval(`document.body.style.overflow`);
+            let replayFrameRes = {
+              btnFound: false,
+              download: "",
+              hrefIsPng: false,
+              hrefLength: 0,
+              btnText: "",
+            };
+            try {
+              const setup = await cdp.eval(`
+                (() => {
+                  const dlg = document.querySelector("[role='dialog']");
+                  const btn = dlg && [...dlg.querySelectorAll("button")].find((b) =>
+                    /^Save frame PNG$/i.test((b.textContent ?? "").trim()),
+                  );
+                  if (!btn) return { btnFound: false };
+                  window.__replayFrameExport = null;
+                  window.__replaySaveBtn = btn;
+                  window.__replayOrigAnchorClick = HTMLAnchorElement.prototype.click;
+                  HTMLAnchorElement.prototype.click = function () {
+                    window.__replayFrameExport = {
+                      download: this.download ?? "",
+                      href: this.href ?? "",
+                    };
+                  };
+                  btn.click();
+                  return { btnFound: true };
+                })()
+              `);
+              if (setup?.btnFound) {
+                await waitFor(
+                  `Boolean(window.__replayFrameExport && window.__replayFrameExport.download)`,
+                  3000,
+                );
+                await waitFor(
+                  `(window.__replaySaveBtn?.textContent?.trim() ?? "") === "Saved PNG!"`,
+                  500,
+                );
+                const captured = await cdp.eval(`
+                  (() => {
+                    const exp = window.__replayFrameExport;
+                    const href = typeof exp?.href === "string" ? exp.href : "";
+                    return {
+                      download: String(exp?.download ?? ""),
+                      hrefIsPng: href.startsWith("data:image/png;base64,"),
+                      hrefLength: href.length,
+                      btnText: (window.__replaySaveBtn?.textContent ?? "").trim(),
+                    };
+                  })()
+                `);
+                replayFrameRes = { btnFound: true, ...captured };
+              }
+            } finally {
+              await cdp.eval(`
+                (() => {
+                  if (typeof window.__replayOrigAnchorClick === "function") {
+                    HTMLAnchorElement.prototype.click = window.__replayOrigAnchorClick;
+                    delete window.__replayOrigAnchorClick;
+                  }
+                  delete window.__replayFrameExport;
+                  delete window.__replaySaveBtn;
+                })()
+              `).catch(() => {});
+            }
             await cdp.send("Input.dispatchKeyEvent", {
               type: "rawKeyDown",
               key: "Escape",
@@ -1109,10 +1172,37 @@ async function main() {
             const overflowAfter = await cdp.eval(`document.body.style.overflow`);
             const issues = await checkBucketAndPrivacy(label, true);
             if (overflowLocked !== "hidden") issues.push(`body overflow did not lock on open (${JSON.stringify(overflowLocked)})`);
+            if (!replayFrameRes.btnFound) {
+              issues.push("Save frame PNG button not found in replay dialog");
+            } else {
+              if (!/^tells-replay-[a-z0-9-]+-example-\d+-(buy|\d+s)\.png$/.test(replayFrameRes.download)) {
+                issues.push(
+                  `unexpected replay frame filename: ${JSON.stringify(privacy.redact(replayFrameRes.download))}`,
+                );
+              }
+              if (!replayFrameRes.hrefIsPng || replayFrameRes.hrefLength <= 5000) {
+                issues.push(
+                  `invalid replay frame PNG data URL: isPng=${replayFrameRes.hrefIsPng}, length=${replayFrameRes.hrefLength}`,
+                );
+              }
+              if (replayFrameRes.btnText !== "Saved PNG!") {
+                issues.push(
+                  `Save frame PNG button text did not become "Saved PNG!" (got ${JSON.stringify(privacy.redact(replayFrameRes.btnText))})`,
+                );
+              }
+              const frameLeaks = privacy.findLeaks(replayFrameRes.download);
+              privacyScopesChecked += 1;
+              if (frameLeaks.count > 0) {
+                totalPrivacyLeaks += frameLeaks.count;
+                issues.push(
+                  `replayFrameLeak=[REDACTED_COUNT=${frameLeaks.count}, lens=${frameLeaks.lengths.join(",")}]`,
+                );
+              }
+            }
             if (!closed) issues.push("Escape did not close replay dialog");
             if (overflowAfter !== "") issues.push(`body overflow did not restore after Escape (${JSON.stringify(overflowAfter)})`);
             if (issues.length) fail(label, issues.join("; "));
-            else pass(label, "opened, locked overflow, rendered canvas/controls, Escape closed & restored");
+            else pass(label, `opened, locked overflow, rendered canvas/controls, saved ${replayFrameRes.download} (${replayFrameRes.hrefLength} chars PNG data URL, 0 leaks), Escape closed & restored`);
           }
         }
       }

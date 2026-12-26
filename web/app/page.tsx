@@ -1309,8 +1309,8 @@ export default function Home() {
               <dd>Zoom in, out, reset map (when map is focused)</dd>
               <dt>Arrow keys</dt>
               <dd>Pan map when zoomed (when map is focused)</dd>
-              <dt><kbd>Space</kbd> / <kbd>←</kbd> / <kbd>→</kbd></dt>
-              <dd>Play/pause &amp; scrub timeline (in 2D replay modal)</dd>
+              <dt><kbd>Space</kbd> / <kbd>←</kbd> / <kbd>→</kbd> / <kbd>C</kbd> / <kbd>P</kbd> / <kbd>R</kbd> / <kbd>Esc</kbd></dt>
+              <dd>Play/pause, scrub, cue, plant, restart &amp; close (in 2D replay modal)</dd>
               <dt><kbd>D</kbd></dt>
               <dd>Toggle demo names (<code>?demo=1</code>)</dd>
               <dt><kbd>?</kbd></dt>

@@ -33,6 +33,17 @@ export function buildMapExportFilename(
   return `tells-${exportSlug(teamLabel)}-${exportSlug(mapName)}-${exportSlug(tab)}-${exportSlug(side)}.png`;
 }
 
+export function buildReplayFrameFilename(
+  mapName: string,
+  exampleNum: number,
+  tSec: number,
+): string {
+  const mapSlug = exportSlug(mapName);
+  const ex = Math.max(1, Math.floor(Number.isFinite(exampleNum) ? exampleNum : 1));
+  const timeSlug = !Number.isFinite(tSec) || tSec < 0 ? "buy" : `${Math.round(tSec)}s`;
+  return `tells-replay-${mapSlug}-example-${ex}-${timeSlug}.png`;
+}
+
 export function composeExportBanner(title: string, subtitle: string): ExportBanner {
   return {
     title: clampBannerText(title, BANNER_TITLE_MAX),

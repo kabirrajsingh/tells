@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import { describe, it } from "node:test";
 import {
   buildMapExportFilename,
+  buildReplayFrameFilename,
   composeExportBanner,
   exportSlug,
 } from "../lib/exportMap.ts";
@@ -120,5 +121,40 @@ describe("composeExportBanner", () => {
     assert.equal(tight.title.length, 72);
     assert.equal(tight.subtitle, `${"Y".repeat(95)}…`);
     assert.equal(tight.subtitle.length, 96);
+  });
+});
+
+describe("buildReplayFrameFilename", () => {
+  it("formats a normal positive timestamp", () => {
+    assert.equal(
+      buildReplayFrameFilename("Haven", 1, 12.4),
+      "tells-replay-haven-example-1-12s.png",
+    );
+  });
+
+  it("maps negative and non-finite timestamps to buy", () => {
+    assert.equal(
+      buildReplayFrameFilename("Lotus", 2, -1.5),
+      "tells-replay-lotus-example-2-buy.png",
+    );
+    assert.equal(
+      buildReplayFrameFilename("Lotus", 2, Number.NaN),
+      "tells-replay-lotus-example-2-buy.png",
+    );
+    assert.equal(
+      buildReplayFrameFilename("Lotus", 2, Number.POSITIVE_INFINITY),
+      "tells-replay-lotus-example-2-buy.png",
+    );
+  });
+
+  it("sanitizes mixed case and punctuation and floors invalid exampleNum to 1", () => {
+    assert.equal(
+      buildReplayFrameFilename("Ascent / B!", 0, 35.6),
+      "tells-replay-ascent-b-example-1-36s.png",
+    );
+    assert.equal(
+      buildReplayFrameFilename("Ascent / B!", Number.NaN, 35.6),
+      "tells-replay-ascent-b-example-1-36s.png",
+    );
   });
 });

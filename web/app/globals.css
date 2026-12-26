@@ -136,6 +136,7 @@ h4 small { margin-left: 6px; font-size: 11px; }
 .panel h4:first-child { margin-top: 12px; }
 
 .map-wrap { width: 100%; min-width: 0; max-width: 100%; }
+.map-stage-outer { position: relative; max-width: 100%; margin: 0 auto; }
 .map-stage { position: relative; max-width: 100%; margin: 0 auto; border-radius: var(--radius); background: #0d1117; border: 1px solid var(--line); }
 .map-stage canvas { display: block; max-width: 100%; border-radius: var(--radius); }
 .map-stage.zoomed canvas { touch-action: none; cursor: grab; }
@@ -668,11 +669,18 @@ table.mini tr.on td { color: #fff; background: var(--surface-2); }
 
 @media (max-width: 520px) {
   .map-heat-legend {
-    bottom: auto; top: 8px; right: auto; left: 8px;
-    flex-direction: column; align-items: stretch; gap: 2px;
-    padding: 3px 6px; font-size: 8.5px; line-height: 1.1; text-align: center;
+    position: static;
+    display: flex;
+    flex-direction: row;
+    align-items: center;
+    gap: 6px;
+    width: fit-content;
+    margin: 6px auto 0;
+    padding: 4px 8px;
+    font-size: 10.5px;
+    line-height: 1.25;
   }
-  .heat-ramp { width: 52px; height: 5px; margin: 0 auto; }
+  .heat-ramp { width: 52px; height: 7px; margin: 0; }
 }
 
 @media (prefers-reduced-motion: reduce) {
