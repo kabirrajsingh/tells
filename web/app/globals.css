@@ -368,6 +368,35 @@ table.mini tr.on td { color: #fff; background: var(--surface-2); }
 .prep-h2h-value { font-size: 15px; font-weight: 700; color: var(--text-primary); font-variant-numeric: tabular-nums; }
 .prep-h2h-sub { font-size: 12px; color: var(--text-muted); font-variant-numeric: tabular-nums; }
 .prep-h2h-veto { font-size: 13px; font-weight: 600; line-height: 1.35; font-variant-numeric: tabular-nums; }
+.h2h-edge-chart {
+  background: var(--surface-1); border: 1px solid var(--line); border-radius: var(--radius);
+  padding: 10px 14px 8px; margin-bottom: 14px;
+}
+.h2h-edge-head {
+  display: flex; flex-wrap: wrap; justify-content: space-between; align-items: baseline;
+  gap: 4px 12px; margin-bottom: 6px;
+}
+.h2h-edge-title { font-size: 13px; font-weight: 700; color: var(--text-primary); }
+.h2h-edge-legend { font-size: 11.5px; color: var(--text-muted); font-variant-numeric: tabular-nums; }
+.h2h-legend-neg { color: #f594a9; font-weight: 600; }
+.h2h-legend-pos { color: #57d978; font-weight: 600; }
+.h2h-edge-svg { display: block; width: 100%; height: auto; }
+.h2h-grid-line { stroke: #232d3b; stroke-width: 1; }
+.h2h-zero-line { stroke: #556478; stroke-width: 1.25; }
+.h2h-thresh-line { stroke: #4b5a6e; stroke-width: 1; stroke-dasharray: 3 3; }
+.h2h-axis-text { fill: var(--text-muted); font-size: 10px; font-variant-numeric: tabular-nums; }
+.h2h-map-label { fill: var(--text-primary); font-size: 11.5px; font-weight: 600; }
+.h2h-val-label { fill: var(--text-primary); font-size: 10.5px; font-weight: 600; font-variant-numeric: tabular-nums; }
+.h2h-val-label.is-low { fill: var(--text-secondary); }
+.h2h-bar-pos { fill: #2ecc71; }
+.h2h-bar-neg { fill: #e15b79; }
+.h2h-bar-zero { fill: #64748b; }
+.h2h-bar-pos.is-low, .h2h-bar-neg.is-low, .h2h-bar-zero.is-low { opacity: 0.48; }
+.h2h-bar-row { cursor: pointer; outline: none; }
+.h2h-row-hit { fill: transparent; transition: fill 120ms ease; }
+.h2h-bar-row:hover .h2h-row-hit { fill: rgba(255, 255, 255, 0.05); }
+.h2h-bar-row:hover .h2h-map-label { fill: #fff; }
+.h2h-bar-row:focus-visible .h2h-row-hit { fill: rgba(51, 140, 237, 0.14); stroke: var(--accent); stroke-width: 1.5; }
 .edge-sub { display: block; font-size: 11px; color: var(--text-muted); font-weight: 400; font-variant-numeric: tabular-nums; }
 .veto-board {
   background: var(--surface-1); border: 1px solid var(--line); border-radius: var(--radius);
@@ -493,6 +522,28 @@ table.mini tr.on td { color: #fff; background: var(--surface-2); }
   .prep-table-wrap { overflow: visible; }
   .prep-cards-grid { grid-template-columns: 1fr 1fr; }
   .prep-h2h-strip { grid-template-columns: repeat(4, minmax(0, 1fr)); break-inside: avoid; background: #f6f8fa !important; border-color: #d0d7de !important; }
+  .h2h-edge-chart {
+    break-inside: avoid; page-break-inside: avoid;
+    background: #f6f8fa !important; border-color: #d0d7de !important;
+    padding: 8px 10px 6px !important; margin-bottom: 10px !important;
+    print-color-adjust: exact; -webkit-print-color-adjust: exact;
+  }
+  .h2h-edge-title { color: #111827 !important; }
+  .h2h-edge-legend { color: #4b5563 !important; }
+  .h2h-legend-neg { color: #b4233c !important; }
+  .h2h-legend-pos { color: #0f6b36 !important; }
+  .h2h-grid-line { stroke: #cbd5e1 !important; }
+  .h2h-zero-line { stroke: #374151 !important; }
+  .h2h-thresh-line { stroke: #64748b !important; }
+  .h2h-axis-text { fill: #4b5563 !important; }
+  .h2h-map-label { fill: #111827 !important; }
+  .h2h-val-label { fill: #111827 !important; }
+  .h2h-val-label.is-low { fill: #4b5563 !important; }
+  .h2h-bar-pos { fill: #0f6b36 !important; }
+  .h2h-bar-neg { fill: #b4233c !important; }
+  .h2h-bar-zero { fill: #64748b !important; }
+  .h2h-bar-row:hover .h2h-row-hit, .h2h-bar-row:focus-visible .h2h-row-hit { fill: transparent !important; stroke: none !important; }
+  .h2h-bar-row:hover .h2h-map-label { fill: #111827 !important; }
   .veto-board { break-inside: avoid; background: #f6f8fa !important; border-color: #d0d7de !important; padding: 8px 10px !important; margin-bottom: 10px !important; }
   .veto-title { color: #111827 !important; }
   .veto-sub { color: #4b5563 !important; }

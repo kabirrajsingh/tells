@@ -133,4 +133,41 @@ describe("Cloudflare judge auth middleware", () => {
       assertSecurityHeaders(result.res, `${scheme} scheme`);
     }
   });
+
+  it("decodes UTF-8 Basic Auth credentials including non-ASCII chars and colons in password", async () => {
+    const user = "jüdgé";
+    const pass = "päss:wörd:🔐";
+    const env = { JUDGE_USER: user, JUDGE_PASS: pass };
+    const utf8Bytes = new TextEncoder().encode(`${user}:${pass}`);
+    const token = btoa(String.fromCharCode(...utf8Bytes));
+    const result = await invoke({ env, auth: `Basic ${token}` });
+    assert.equal(result.res.status, 200);
+    assert.equal(result.nextCalls, 1);
+    assert.equal(result.body, "secret-payload");
+    assertSecurityHeaders(result.res, "utf8 creds");
+  });
+
+  it("rejects invalid UTF-8 byte sequences in Basic Auth base64", async () => {
+    const env = { JUDGE_USER: "judge", JUDGE_PASS: "secret" };
+    // 0xff 0xfe is never valid UTF-8
+    const token = btoa(String.fromCharCode(0xff, 0xfe, 0x3a, 0x61));
+    const result = await invoke({ env, auth: `Basic ${token}` });
+    assertUnauthorized(result, "invalid utf8");
+  });
+
+  it("passes null body cleanly for 204 and 304 responses with all security headers", async () => {
+    const env = { JUDGE_USER: "judge", JUDGE_PASS: "secret" };
+    const auth = `Basic ${btoa("judge:secret")}`;
+    for (const status of [204, 304]) {
+      const result = await invoke({
+        env,
+        auth,
+        nextResponse: new Response(null, { status }),
+      });
+      assert.equal(result.res.status, status, `${status}: expected status`);
+      assert.equal(result.body, "", `${status}: expected empty body`);
+      assert.equal(result.res.headers.get("Cache-Control"), "private, no-store");
+      assertSecurityHeaders(result.res, `status ${status}`);
+    }
+  });
 });

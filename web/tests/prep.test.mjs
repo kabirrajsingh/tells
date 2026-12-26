@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
 import {
+  buildH2HEdgeSeries,
   buildPrepMarkdown,
   computeH2HSummary,
   edgePp,
@@ -538,5 +539,132 @@ describe("prep helpers", () => {
     );
     assert.equal(withEmpty, withOmitted);
     assert.equal(withEmpty.includes("## BO3 Veto Plan"), false);
+  });
+
+  it("returns empty buildH2HEdgeSeries when no maps are shared or wins are missing", () => {
+    assert.deepEqual(buildH2HEdgeSeries([], c9gcTeam), []);
+    assert.deepEqual(
+      buildH2HEdgeSeries([["split", makeMap({ rounds: 20, wins: 10 })]], c9gcTeam),
+      [],
+    );
+
+    const missingWinsScout = [
+      ["ascent", makeMap({ rounds: 20, wins: undefined })],
+      ["haven", makeMap({ rounds: 20, wins: 10 })],
+      ["bind", makeMap({ rounds: 20, wins: 10 })],
+    ];
+    const missingWinsCmp = {
+      ...c9gcTeam,
+      maps: {
+        ascent: makeMap({ rounds: 20, wins: 12 }),
+        haven: makeMap({ rounds: 20, wins: undefined }),
+        bind: makeMap({ rounds: 0, wins: 0 }),
+      },
+    };
+    assert.deepEqual(buildH2HEdgeSeries(missingWinsScout, missingWinsCmp), []);
+  });
+
+  it("maps buildH2HEdgeSeries positive, zero, and negative deltas with PICK/BAN/null tags at ±8 pp boundaries", () => {
+    const maps = [
+      ["pickHigh", makeMap({ rounds: 100, wins: 50 })], // 50% vs 59% => +9 pp PICK
+      ["pickEdge", makeMap({ rounds: 100, wins: 50 })], // 50% vs 58% => +8 pp PICK
+      ["neutralPos", makeMap({ rounds: 100, wins: 50 })], // 50% vs 57% => +7 pp null
+      ["even", makeMap({ rounds: 15, wins: 6 })], // 40% vs 40% => 0 pp null (exact 15-rd boundary)
+      ["neutralNeg", makeMap({ rounds: 100, wins: 50 })], // 50% vs 43% => −7 pp null
+      ["banEdge", makeMap({ rounds: 100, wins: 50 })], // 50% vs 42% => −8 pp BAN
+      ["banHigh", makeMap({ rounds: 100, wins: 50 })], // 50% vs 41% => −9 pp BAN
+      ["lowPos", makeMap({ rounds: 14, wins: 1 })], // 7% vs 90% => +83 pp lowSample null
+      ["lowNeg", makeMap({ rounds: 20, wins: 18 })], // 90% vs 7% => −83 pp lowSample null
+    ];
+    const cmp = {
+      ...c9gcTeam,
+      maps: {
+        pickHigh: makeMap({ rounds: 100, wins: 59 }),
+        pickEdge: makeMap({ rounds: 100, wins: 58 }),
+        neutralPos: makeMap({ rounds: 100, wins: 57 }),
+        even: makeMap({ rounds: 15, wins: 6 }),
+        neutralNeg: makeMap({ rounds: 100, wins: 43 }),
+        banEdge: makeMap({ rounds: 100, wins: 42 }),
+        banHigh: makeMap({ rounds: 100, wins: 41 }),
+        lowPos: makeMap({ rounds: 20, wins: 18 }),
+        lowNeg: makeMap({ rounds: 14, wins: 1 }),
+      },
+    };
+
+    const series = buildH2HEdgeSeries(maps, cmp);
+    assert.deepEqual(
+      series.map(({ map, pp, lowSample, tag, cmpRounds, teamRounds }) => ({
+        map,
+        pp,
+        lowSample,
+        tag,
+        cmpRounds,
+        teamRounds,
+      })),
+      [
+        { map: "pickHigh", pp: 9, lowSample: false, tag: "PICK", cmpRounds: 100, teamRounds: 100 },
+        { map: "pickEdge", pp: 8, lowSample: false, tag: "PICK", cmpRounds: 100, teamRounds: 100 },
+        { map: "neutralPos", pp: 7, lowSample: false, tag: null, cmpRounds: 100, teamRounds: 100 },
+        { map: "even", pp: 0, lowSample: false, tag: null, cmpRounds: 15, teamRounds: 15 },
+        { map: "neutralNeg", pp: -7, lowSample: false, tag: null, cmpRounds: 100, teamRounds: 100 },
+        { map: "banEdge", pp: -8, lowSample: false, tag: "BAN", cmpRounds: 100, teamRounds: 100 },
+        { map: "banHigh", pp: -9, lowSample: false, tag: "BAN", cmpRounds: 100, teamRounds: 100 },
+        { map: "lowPos", pp: 83, lowSample: true, tag: null, cmpRounds: 20, teamRounds: 14 },
+        { map: "lowNeg", pp: -83, lowSample: true, tag: null, cmpRounds: 14, teamRounds: 20 },
+      ],
+    );
+    assert.deepEqual(series[0].cmpWr, { wins: 59, rounds: 100, rate: 0.59 });
+    assert.deepEqual(series[0].teamWr, { wins: 50, rounds: 100, rate: 0.5 });
+    assert.deepEqual(series[3].cmpWr, { wins: 6, rounds: 15, rate: 0.4 });
+    assert.deepEqual(series[3].teamWr, { wins: 6, rounds: 15, rate: 0.4 });
+  });
+
+  it("sorts buildH2HEdgeSeries with qualified maps ahead of low-sample maps and deterministic tie-breaking", () => {
+    const maps = [
+      ["lowBig", makeMap({ rounds: 10, wins: 1 })],     // 10% vs 90% => +80 pp (low: scout < 15)
+      ["lowTieB", makeMap({ rounds: 20, wins: 10 })],   // 50% vs 70% => +20 pp (low: cmp < 15, combined 30)
+      ["lowTieA", makeMap({ rounds: 20, wins: 10 })],   // 50% vs 70% => +20 pp (low: cmp < 15, combined 30)
+      ["lowMoreRds", makeMap({ rounds: 24, wins: 12 })],// 50% vs 70% => +20 pp (low: cmp < 15, combined 34)
+      ["unshared", makeMap({ rounds: 40, wins: 20 })],  // skipped
+      ["qualLow", makeMap({ rounds: 20, wins: 14 })],   // 70% vs 50% => −20 pp (qualified)
+      ["qualTieB", makeMap({ rounds: 20, wins: 10 })],  // 50% vs 60% => +10 pp (combined 40)
+      ["qualTieA", makeMap({ rounds: 20, wins: 10 })],  // 50% vs 60% => +10 pp (combined 40)
+      ["qualMoreRds", makeMap({ rounds: 30, wins: 15 })], // 50% vs 60% => +10 pp (combined 50)
+      ["qualTop", makeMap({ rounds: 20, wins: 8 })],    // 40% vs 60% => +20 pp (qualified)
+    ];
+    const cmp = {
+      ...c9gcTeam,
+      maps: {
+        lowBig: makeMap({ rounds: 20, wins: 18 }),      // 90%
+        lowTieB: makeMap({ rounds: 10, wins: 7 }),      // 70%, low cmp
+        lowTieA: makeMap({ rounds: 10, wins: 7 }),      // 70%, low cmp
+        lowMoreRds: makeMap({ rounds: 10, wins: 7 }),   // 70%, low cmp
+        qualLow: makeMap({ rounds: 20, wins: 10 }),     // 50%
+        qualTieB: makeMap({ rounds: 20, wins: 12 }),    // 60%
+        qualTieA: makeMap({ rounds: 20, wins: 12 }),    // 60%
+        qualMoreRds: makeMap({ rounds: 20, wins: 12 }), // 60%
+        qualTop: makeMap({ rounds: 20, wins: 12 }),     // 60%
+      },
+    };
+
+    const expectedOrder = [
+      "qualTop",
+      "qualMoreRds",
+      "qualTieA",
+      "qualTieB",
+      "qualLow",
+      "lowBig",
+      "lowMoreRds",
+      "lowTieA",
+      "lowTieB",
+    ];
+    assert.deepEqual(
+      buildH2HEdgeSeries(maps, cmp).map((e) => e.map),
+      expectedOrder,
+    );
+    assert.deepEqual(
+      buildH2HEdgeSeries([...maps].reverse(), cmp).map((e) => e.map),
+      expectedOrder,
+    );
   });
 });

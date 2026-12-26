@@ -1,6 +1,6 @@
 # Handoff: TELLS, session 1 → session 2 (written 27 Nov 2026)
 
-> **Shipped status (Dec 2026):** TELLS is feature-complete, live behind judge login at https://tells-c9.pages.dev/, CI-green with Qodana 0/0/0 (21 Python tests + 10 web test suites, 8 `.run/` JetBrains run configs including `Data safety check`), and paired with a 2:37 demo video (https://youtu.be/XMIl3wAKX8c). See README.md, DEVPOST_SUBMISSION.md, and AI_SHOWCASE.md for current details. Historical 27 Nov notes are preserved below.
+> **Shipped status (Dec 2026):** TELLS is feature-complete, live behind judge login at https://tells-c9.pages.dev/ (7 hardened security headers), CI-green with Qodana 0/0/0 (21 Python tests + 12 web test suites, 9 `.run/` JetBrains run configs including `Data safety check`, plus live-CSP `npm run smoke`), adds tactical map PNG export, coach keyboard shortcuts, and the interactive diverging `H2HEdgeChart` SVG in Match Prep, and is paired with a 2:37 demo video (https://youtu.be/XMIl3wAKX8c). See README.md, DEVPOST_SUBMISSION.md, and AI_SHOWCASE.md for current details. Historical 27 Nov notes are preserved below.
 
 You're picking up **TELLS**, a visual VALORANT scouting tool for the Cloud9 × JetBrains hackathon (Category 1). Session 1 built v1 end to end, in a terminal. **From session 2 on, all work runs inside JetBrains Air or IntelliJ IDEA**, because the judges score "how thoroughly and skillfully it uses JetBrains tools". Read in this order: this file → `AGENTS.md` (rules) → `PLAN.md` (roadmap) → `README.md` (architecture).
 

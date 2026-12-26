@@ -47,5 +47,6 @@ TELLS is a visual VALORANT scouting tool (Cloud9 × JetBrains hackathon, Categor
 - Coach keyboard shortcuts (`web/lib/shortcuts.ts`): `1`–`5` switch tabs, `D` toggles demo names, and `?` opens the shortcuts dialog (with Escape and focus restore).
 - Operator summary includes an `Opening duels` tile and a `Kill timing` mini-bar profile (`0–20 s`, `20–40 s`, `40 s+`, median kill time); Tells includes a `Copy IGL callouts` button (plain-text Slack/Discord paste, `?demo=1` redaction-safe, live-region status).
 - `MapCanvas` zoom controls include a tactical map PNG export (`PNG` button) that downloads a labeled dark-banner PNG with title, subtitle, `TELLS` mark, and a `?demo=1`-safe filename (`tells-<team>-<map>-<tab>-<side>.png`).
+- `PrepDossier` includes an interactive diverging **`H2HEdgeChart`** SVG when comparing teams (clickable bars jumping straight into scouting that map, dashed `±8 pp` `PICK`/`BAN` thresholds, dimmed `<15 rds`, print-friendly light theme).
 - After a UI change, build, run `cd web && npm run smoke` (`web/scripts/smoke-cdp.mjs`, requires local `web/public/data/` + `npm run build`), and look at the result in demo mode before calling it done.
 - Log each agent session in `AI_SHOWCASE.md`: the prompt, what the agent did, what failed, and what was caught.

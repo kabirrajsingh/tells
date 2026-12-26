@@ -5,11 +5,13 @@ import { loadTeam } from "@/lib/data";
 import { agentTitle, fillText, mapTitle, type NameCtx, pct, sideWord, teamName } from "@/lib/format";
 import {
   BADGE_LABEL,
+  buildH2HEdgeSeries,
   buildPrepMarkdown,
   computeH2HSummary,
   edgePp,
   type EdgeResult,
   fmtPp,
+  type H2HBarEntry,
   type SortKey,
   sortMetric,
   vetoTag,
@@ -54,6 +56,167 @@ function edgeClass(edge: EdgeResult | null): string | undefined {
   if (edge.pp >= 5) return "wr-good";
   if (edge.pp <= -5) return "wr-bad";
   return undefined;
+}
+
+function shortAxisLabel(label: string, max = 28): string {
+  return label.length > max ? `${label.slice(0, max - 1)}…` : label;
+}
+
+function H2HEdgeChart({
+  series,
+  compareName,
+  scoutName,
+  onSelectMap,
+}: {
+  series: H2HBarEntry[];
+  compareName: string;
+  scoutName: string;
+  onSelectMap: (map: string) => void;
+}) {
+  const svgW = 720;
+  // Reserve left gutter for right-aligned map names (0..72) plus wide negative value labels (72..138).
+  const padL = 138;
+  const padR = 72;
+  const padT = 22;
+  const padB = 22;
+  const rowH = 26;
+  const barH = 14;
+  const mapLabelX = 72;
+  const plotW = svgW - padL - padR;
+  const svgH = padT + series.length * rowH + padB;
+  const maxAbs = Math.max(12, Math.ceil(Math.max(...series.map((e) => Math.abs(e.pp))) / 5) * 5);
+  const xZero = padL + plotW / 2;
+  const sx = (v: number) => xZero + (v / maxAbs) * (plotW / 2);
+  const plotBottom = padT + series.length * rowH;
+  const showThresholdLines = maxAbs >= 10;
+  const showThresholdLabels = showThresholdLines && sx(8) - xZero >= 24;
+
+  return (
+    <section
+      className="h2h-edge-chart"
+      aria-label={`${compareName} vs ${scoutName} map-pool edge chart`}
+    >
+      <div className="h2h-edge-head">
+        <span className="h2h-edge-title">
+          {compareName} vs {scoutName} map-pool edge
+        </span>
+        <span className="h2h-edge-legend">
+          <span className="h2h-legend-neg">− {scoutName} lean</span>
+          <span aria-hidden="true"> · </span>
+          <span className="h2h-legend-pos">+ {compareName} lean</span>
+          <span aria-hidden="true"> · </span>
+          <span>dashed ±8 pp = PICK/BAN</span>
+          <span aria-hidden="true"> · </span>
+          <span>* &lt;15 rds</span>
+        </span>
+      </div>
+      <svg
+        className="h2h-edge-svg"
+        viewBox={`0 0 ${svgW} ${svgH}`}
+        role="group"
+        aria-label="Head-to-head map win-rate edge diverging bar chart. Click or press Enter on a bar to scout that map."
+      >
+        <text className="h2h-axis-text" x={xZero - 10} y={13} textAnchor="end">
+          {`← ${shortAxisLabel(scoutName)}`}
+        </text>
+        <text className="h2h-axis-text" x={xZero + 10} y={13} textAnchor="start">
+          {`${shortAxisLabel(compareName)} →`}
+        </text>
+
+        <line className="h2h-grid-line" x1={sx(-maxAbs)} y1={padT} x2={sx(-maxAbs)} y2={plotBottom} />
+        <line className="h2h-grid-line" x1={sx(maxAbs)} y1={padT} x2={sx(maxAbs)} y2={plotBottom} />
+        {showThresholdLines && (
+          <>
+            <line className="h2h-thresh-line" x1={sx(-8)} y1={padT} x2={sx(-8)} y2={plotBottom} />
+            <line className="h2h-thresh-line" x1={sx(8)} y1={padT} x2={sx(8)} y2={plotBottom} />
+          </>
+        )}
+        <line className="h2h-zero-line" x1={xZero} y1={padT} x2={xZero} y2={plotBottom} />
+
+        {series.map((e, i) => {
+          const y = padT + i * rowH;
+          const cy = y + rowH / 2;
+          const tipX = sx(e.pp);
+          const barX = e.pp === 0 ? xZero - 1 : Math.min(xZero, tipX);
+          const barW = e.pp === 0 ? 2 : Math.max(2, Math.abs(tipX - xZero));
+          const barCls = [
+            e.pp > 0 ? "h2h-bar-pos" : e.pp < 0 ? "h2h-bar-neg" : "h2h-bar-zero",
+            e.lowSample ? "is-low" : "",
+          ]
+            .filter(Boolean)
+            .join(" ");
+          const valX = e.pp >= 0 ? tipX + 6 : tipX - 6;
+          const valAnchor = e.pp >= 0 ? "start" : "end";
+          const valText = `${fmtPp(e.pp)}${e.lowSample ? " *" : ""}`;
+          const cmpStr = `${compareName} ${pct(e.cmpWr.wins, e.cmpWr.rounds)} (${e.cmpWr.wins}/${e.cmpWr.rounds})`;
+          const teamStr = `${scoutName} ${pct(e.teamWr.wins, e.teamWr.rounds)} (${e.teamWr.wins}/${e.teamWr.rounds})`;
+          const lowNote = e.lowSample ? " (low sample, <15 rds)" : "";
+          const tagNote = e.tag ? ` · ${e.tag}` : "";
+          const detailText = `${mapTitle(e.map)}: ${fmtPp(e.pp)}${tagNote} — ${cmpStr} vs ${teamStr}${lowNote}`;
+
+          return (
+            <g
+              key={e.map}
+              className="h2h-bar-row"
+              role="button"
+              tabIndex={0}
+              aria-label={`Scout ${mapTitle(e.map)}. ${detailText}`}
+              onClick={() => onSelectMap(e.map)}
+              onKeyDown={(ev) => {
+                if (ev.key === "Enter" || ev.key === " ") {
+                  ev.preventDefault();
+                  onSelectMap(e.map);
+                }
+              }}
+            >
+              <title>{detailText}</title>
+              <rect className="h2h-row-hit" x={0} y={y} width={svgW} height={rowH} rx={3} />
+              <text className="h2h-map-label" x={mapLabelX} y={cy} dy="0.35em" textAnchor="end">
+                {mapTitle(e.map)}
+              </text>
+              <rect
+                className={barCls}
+                x={barX}
+                y={cy - barH / 2}
+                width={barW}
+                height={barH}
+                rx={e.pp === 0 ? 1 : 2}
+              />
+              <text
+                className={e.lowSample ? "h2h-val-label is-low" : "h2h-val-label"}
+                x={valX}
+                y={cy}
+                dy="0.35em"
+                textAnchor={valAnchor}
+              >
+                {valText}
+              </text>
+            </g>
+          );
+        })}
+
+        <text className="h2h-axis-text" x={sx(-maxAbs)} y={svgH - 6} textAnchor="middle">
+          {`−${maxAbs}`}
+        </text>
+        {showThresholdLabels && (
+          <>
+            <text className="h2h-axis-text" x={sx(-8)} y={svgH - 6} textAnchor="middle">
+              −8
+            </text>
+            <text className="h2h-axis-text" x={sx(8)} y={svgH - 6} textAnchor="middle">
+              +8
+            </text>
+          </>
+        )}
+        <text className="h2h-axis-text" x={xZero} y={svgH - 6} textAnchor="middle">
+          0 pp
+        </text>
+        <text className="h2h-axis-text" x={sx(maxAbs)} y={svgH - 6} textAnchor="middle">
+          {`+${maxAbs}`}
+        </text>
+      </svg>
+    </section>
+  );
 }
 
 export default function PrepDossier({
@@ -161,6 +324,11 @@ export default function PrepDossier({
     if (!compareTeam) return null;
     return computeH2HSummary(maps, compareTeam);
   }, [compareTeam, maps]);
+
+  const edgeSeries = useMemo(
+    () => (compareTeam ? buildH2HEdgeSeries(maps, compareTeam) : []),
+    [compareTeam, maps],
+  );
 
   const vetoPool = useMemo(
     () => (compareTeam ? buildVetoPool(maps, compareTeam) : []),
@@ -427,6 +595,15 @@ export default function PrepDossier({
                 )}
               </div>
             </div>
+          )}
+
+          {compareTeam && edgeSeries.length >= 2 && (
+            <H2HEdgeChart
+              series={edgeSeries}
+              compareName={compareName}
+              scoutName={scoutName}
+              onSelectMap={(m) => onSelectMap(m)}
+            />
           )}
 
           {compareTeam && vetoSeq.length > 0 && (

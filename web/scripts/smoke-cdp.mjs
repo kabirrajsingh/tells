@@ -162,7 +162,6 @@ function startStaticServer(rootDir) {
 }
 
 function buildPrivacyGuard(indexDoc, extraPlayerDocs = []) {
-  const c9Substrings = ["cloud9", "cloud9 gc"];
   const mapWords = new Set((indexDoc.maps ?? []).map((m) => String(m.name ?? "").toLowerCase()));
   const agentWords = new Set((indexDoc.placeables ?? []).map((p) => String(p.agent ?? "").toLowerCase()));
   const isCheckable = (raw) => {
@@ -170,7 +169,7 @@ function buildPrivacyGuard(indexDoc, extraPlayerDocs = []) {
     if (name.length < 4) return false;
     const lower = name.toLowerCase();
     if (SAFE_COMMON_WORDS.has(lower) || mapWords.has(lower) || agentWords.has(lower)) return false;
-    if (c9Substrings.some((c9) => c9.includes(lower))) return false;
+    if (lower === "cloud9" || lower === "cloud9 gc") return false;
     return true;
   };
   const teamNames = (indexDoc.teams ?? [])
@@ -481,17 +480,60 @@ async function main() {
     console.error(`[FAIL] ${label}${detail ? ` — ${detail}` : ""}`);
   };
 
-  const onSignal = (sig) => {
-    Promise.resolve(stopChrome(chromeProc))
-      .then(() => {
-        server?.closeAllConnections?.();
-        server?.close();
-      })
-      .then(() => removeTempDir(userDataDir))
-      .finally(() => process.exit(sig === "SIGINT" ? 130 : 143));
+  const exportSlug = (raw) =>
+    String(raw ?? "")
+      .toLowerCase()
+      .replace(/[^a-z0-9]+/g, "-")
+      .replace(/^-+|-+$/g, "") || "tells";
+  let defaultTeamAlias = "Opponent";
+  {
+    let n = 0;
+    for (const t of indexDoc.teams ?? []) {
+      if (t.isC9) continue;
+      const letter = n < 26 ? String.fromCharCode(65 + n) : String(n + 1);
+      const alias = `Opponent ${letter}`;
+      n += 1;
+      if (t.id === defaultTeamId) {
+        defaultTeamAlias = alias;
+        break;
+      }
+    }
+  }
+  const expectedDefaultExport = `tells-${exportSlug(defaultTeamAlias)}-${exportSlug(defaultMapName ?? "map")}-utility-defence.png`;
+
+  let cleanupPromise = null;
+  let signalHandled = false;
+  const cleanup = () => {
+    if (cleanupPromise) return cleanupPromise;
+    cleanupPromise = (async () => {
+      if (cdp) {
+        try {
+          await Promise.race([cdp.send("Browser.close"), sleep(800)]);
+        } catch {
+          // ignore close races
+        }
+        cdp.close();
+        cdp = null;
+      }
+      await stopChrome(chromeProc);
+      chromeProc = null;
+      if (server) {
+        server.closeAllConnections?.();
+        await new Promise((resolve) => server.close(() => resolve()));
+        server = null;
+      }
+      await removeTempDir(userDataDir);
+    })();
+    return cleanupPromise;
   };
-  process.once("SIGINT", () => onSignal("SIGINT"));
-  process.once("SIGTERM", () => onSignal("SIGTERM"));
+
+  const onSignal = (sig) => {
+    if (signalHandled) return;
+    signalHandled = true;
+    cleanup().finally(() => process.exit(sig === "SIGINT" ? 130 : 143));
+  };
+  process.on("SIGINT", () => onSignal("SIGINT"));
+  process.on("SIGTERM", () => onSignal("SIGTERM"));
 
   try {
     const started = await startStaticServer(OUT_DIR);
@@ -775,10 +817,12 @@ async function main() {
           ({
             slots: document.querySelectorAll("#panel-prep .veto-slot").length,
             rows: document.querySelectorAll("#panel-prep .prep-table tbody tr").length,
+            h2hChart: Boolean(document.querySelector("#panel-prep .h2h-edge-chart svg")),
+            h2hBars: document.querySelectorAll("#panel-prep .h2h-edge-chart .h2h-bar-row").length,
           })
         `);
-        if (res.slots < 3 || res.rows < 1) {
-          return `unexpected prep state: vetoSlots=${res.slots}, mapRows=${res.rows}`;
+        if (res.slots < 3 || res.rows < 1 || !res.h2hChart || res.h2hBars < 2) {
+          return `unexpected prep state: vetoSlots=${res.slots}, mapRows=${res.rows}, h2hChart=${res.h2hChart}, h2hBars=${res.h2hBars}`;
         }
         return null;
       },
@@ -1196,7 +1240,7 @@ async function main() {
         if (!res.btnFound) {
           issues.push("Export tactical map as PNG button not found");
         } else {
-          const expectedDownload = "tells-opponent-a-haven-utility-defence.png";
+          const expectedDownload = expectedDefaultExport;
           if (res.download !== expectedDownload) {
             const safeDownload = privacy.redact(String(res.download ?? ""));
             issues.push(`unexpected download filename: ${JSON.stringify(safeDownload)} (expected ${expectedDownload})`);
@@ -1325,20 +1369,7 @@ async function main() {
       }
     }
   } finally {
-    if (cdp) {
-      try {
-        await Promise.race([cdp.send("Browser.close"), sleep(800)]);
-      } catch {
-        // ignore close races
-      }
-      cdp.close();
-    }
-    await stopChrome(chromeProc);
-    if (server) {
-      server.closeAllConnections?.();
-      await new Promise((resolve) => server.close(() => resolve()));
-    }
-    await removeTempDir(userDataDir);
+    await cleanup();
   }
 
   console.log(`TOTAL_FAILURES=${failures}`);

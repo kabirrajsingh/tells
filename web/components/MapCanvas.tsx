@@ -76,7 +76,7 @@ export default function MapCanvas({
       exportTimerRef.current = null;
     }
     setExportState("idle");
-  }, [exportMeta?.filename]);
+  }, [exportMeta?.filename, exportMeta?.subtitle]);
 
   useEffect(() => {
     setZoom(1);
@@ -429,20 +429,20 @@ export default function MapCanvas({
       return;
     }
     try {
-      const dpr = Math.max(1, cv.width / cw);
+      const scale = cv.width / cw;
       const banner = composeExportBanner(exportMeta.title, exportMeta.subtitle);
       const out = document.createElement("canvas");
-      const barPx = Math.round(banner.barHeight * dpr);
+      const barPx = Math.round(banner.barHeight * scale);
       out.width = cv.width;
       out.height = cv.height + barPx;
       const ctx = out.getContext("2d");
       if (!ctx) throw new Error("2D context unavailable");
       ctx.fillStyle = "#0d1117";
       ctx.fillRect(0, 0, out.width, out.height);
-      const linePx = Math.max(1, Math.round(dpr));
+      const linePx = Math.max(1, Math.round(scale));
       ctx.fillStyle = "#1e2733";
       ctx.fillRect(0, barPx - linePx, out.width, linePx);
-      ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+      ctx.setTransform(scale, 0, 0, scale, 0, 0);
       const maxTextW = Math.max(60, cw - 76);
       ctx.textAlign = "left";
       ctx.textBaseline = "alphabetic";

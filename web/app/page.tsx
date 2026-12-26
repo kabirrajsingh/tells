@@ -295,7 +295,7 @@ export default function Home() {
     if (firstTell?.replayId) {
       const initT = wantReplayTimeRef.current;
       wantReplayTimeRef.current = undefined;
-      setActiveReplay({
+      openReplay({
         id: firstTell.replayId,
         title: fillText(firstTell.text, team, mapName!, ctx),
         initialT: initT,
@@ -321,6 +321,11 @@ export default function Home() {
       setLinkStatus("error");
     }
     linkTimerRef.current = setTimeout(() => setLinkStatus("idle"), 2000);
+  }
+
+  function openReplay(next: { id: string; title: string; initialT?: number }) {
+    setShowShortcuts(false);
+    setActiveReplay(next);
   }
 
   function selectTab(next: Tab) {
@@ -561,7 +566,7 @@ export default function Home() {
   }, [activeReplay, demo, activeMap, tm]);
 
   const replayOpen = Boolean(activeReplayClips && activeMap && activeReplay);
-  const shortcutsOpen = showShortcuts && !replayOpen;
+  const shortcutsOpen = showShortcuts && !replayOpen && ready && !error;
 
   useEffect(() => {
     if (shortcutsOpen) {
@@ -575,12 +580,13 @@ export default function Home() {
     }
     if (wasShortcutsOpenRef.current) {
       wasShortcutsOpenRef.current = false;
-      helpBtnRef.current?.focus();
+      if (!replayOpen && ready && !error) helpBtnRef.current?.focus();
     }
-  }, [shortcutsOpen]);
+  }, [shortcutsOpen, replayOpen, ready, error]);
 
   useEffect(() => {
     const onKeyDown = (e: KeyboardEvent) => {
+      if (!ready || Boolean(error) || e.isComposing || e.repeat) return;
       if (shortcutsOpen) {
         if (e.key === "Escape") {
           e.preventDefault();
@@ -613,7 +619,6 @@ export default function Home() {
         e.preventDefault();
         setShowShortcuts((v) => !v);
       } else if (action.kind === "tab") {
-        if (!ready) return;
         e.preventDefault();
         selectTabRef.current(action.tab);
       } else if (action.kind === "toggleDemo") {
@@ -623,7 +628,7 @@ export default function Home() {
     };
     window.addEventListener("keydown", onKeyDown);
     return () => window.removeEventListener("keydown", onKeyDown);
-  }, [ready, shortcutsOpen, replayOpen]);
+  }, [ready, error, shortcutsOpen, replayOpen]);
 
   if (error) return <main className="empty">{error}</main>;
   if (!index || !teamId || !teamRef) return <main className="empty">Loading TELLS…</main>;
@@ -1111,7 +1116,27 @@ export default function Home() {
                     effectiveSide === "both" ? "both" : sideWord(effectiveSide).toLowerCase(),
                   ),
                   title: `${teamName(team, ctx)} · ${mapTitle(mapName!)} · ${activeTabLabel}`,
-                  subtitle: `${effectiveSide === "both" ? "Both sides" : sideWord(effectiveSide)}${ev ? ` · ${ev.rounds} rds` : ""}${demo ? " · Demo names" : ""}`,
+                  subtitle: (() => {
+                    const parts = [effectiveSide === "both" ? "Both sides" : sideWord(effectiveSide)];
+                    if (tab === "utility") {
+                      const utilRds = new Set(filtered.map((p) => p[11])).size;
+                      parts.push(`n=${filtered.length} landings (${utilRds} rds)`);
+                      if (utilCat === "thrown") parts.push("Thrown");
+                      if (outcomeFilter !== "all") parts.push(outcomeFilter === "won" ? "Won" : "Lost");
+                    } else if (tab === "operator") {
+                      parts.push(`n=${opCounts.sightings} sightings · ${opCounts.kills} kills`);
+                    } else if (tab === "tells") {
+                      const visTells = filterTellsBySite(tm.tells.tells, tellSiteFilter).length;
+                      parts.push(`n=${visTells} tells`);
+                      if (tellSiteFilter != null && activeMap.sites[tellSiteFilter]) {
+                        parts.push(`${activeMap.sites[tellSiteFilter].name} Site`);
+                      }
+                    } else if (ev) {
+                      parts.push(`${ev.rounds} rds`);
+                    }
+                    if (demo) parts.push("Demo names");
+                    return parts.join(" · ");
+                  })(),
                 }}
               />
               <div className="panel">
@@ -1147,7 +1172,7 @@ export default function Home() {
                     onFocus={toggleFocus}
                     siteFilter={tellSiteFilter}
                     onSiteFilter={changeTellSiteFilter}
-                    onReplay={(id, title) => setActiveReplay({ id, title })}
+                    onReplay={(id, title) => openReplay({ id, title })}
                   />
                 )}
                 {tab === "predict" && (
@@ -1177,7 +1202,7 @@ export default function Home() {
             <Cards
               cards={cards} team={team} mapName={mapName} ctx={ctx} demo={demo}
               onPick={onCard}
-              onReplay={(id, title) => setActiveReplay({ id, title })}
+              onReplay={(id, title) => openReplay({ id, title })}
             />
           ) : null}
         </aside>
@@ -1210,7 +1235,7 @@ export default function Home() {
               <div>
                 <h3 id="shortcuts-title" style={{ margin: 0 }}>Keyboard shortcuts</h3>
                 <p className="muted" style={{ margin: "2px 0 0", fontSize: 12.5 }}>
-                  Disabled while typing in inputs, selects, or editable fields.
+                  Disabled while typing or while 2D replay is open.
                 </p>
               </div>
               <button
@@ -1225,15 +1250,15 @@ export default function Home() {
             </div>
             <dl className="shortcuts-list">
               <dt><kbd>1</kbd>–<kbd>5</kbd></dt>
-              <dd>Switch tabs (Utility, Operator, Tells, Predictability, Match Prep)</dd>
+              <dd>Switch tabs (Utility, Operator, Tells, {teamRef.isC9 ? "Self-scout & predictability" : "Predictability"}, Match Prep)</dd>
               <dt><kbd>←</kbd> / <kbd>→</kbd> / <kbd>Home</kbd> / <kbd>End</kbd></dt>
-              <dd>Navigate tab bar</dd>
+              <dd>Navigate tab bar (when tab bar is focused)</dd>
               <dt><kbd>+</kbd> / <kbd>−</kbd> / <kbd>0</kbd></dt>
-              <dd>Zoom in, out, reset map</dd>
+              <dd>Zoom in, out, reset map (when map is focused)</dd>
               <dt>Arrow keys</dt>
-              <dd>Pan map when zoomed</dd>
+              <dd>Pan map when zoomed (when map is focused)</dd>
               <dt><kbd>Space</kbd> / <kbd>←</kbd> / <kbd>→</kbd></dt>
-              <dd>Play/pause &amp; scrub 2D replay</dd>
+              <dd>Play/pause &amp; scrub timeline (in 2D replay modal)</dd>
               <dt><kbd>D</kbd></dt>
               <dd>Toggle demo names (<code>?demo=1</code>)</dd>
               <dt><kbd>?</kbd></dt>

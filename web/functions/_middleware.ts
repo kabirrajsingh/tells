@@ -44,11 +44,16 @@ function unauthorized(): Response {
   });
 }
 
+const utf8Encoder = new TextEncoder();
+const utf8Decoder = new TextDecoder("utf-8", { fatal: true });
+
 function safeEqual(a: string, b: string): boolean {
-  const len = Math.max(a.length, b.length);
-  let diff = a.length ^ b.length;
+  const ab = utf8Encoder.encode(a);
+  const bb = utf8Encoder.encode(b);
+  const len = Math.max(ab.length, bb.length);
+  let diff = ab.length ^ bb.length;
   for (let i = 0; i < len; i++) {
-    diff |= (a.charCodeAt(i) || 0) ^ (b.charCodeAt(i) || 0);
+    diff |= (ab[i] ?? 0) ^ (bb[i] ?? 0);
   }
   return diff === 0;
 }
@@ -70,7 +75,9 @@ export async function onRequest(context: PagesContext): Promise<Response> {
 
   let decoded = "";
   try {
-    decoded = atob(match[1].trim());
+    const bin = atob(match[1].trim());
+    const bytes = Uint8Array.from(bin, (c) => c.charCodeAt(0));
+    decoded = utf8Decoder.decode(bytes);
   } catch {
     return unauthorized();
   }
@@ -88,7 +95,8 @@ export async function onRequest(context: PagesContext): Promise<Response> {
   // Prevent shared CDN/proxy caching of judge-protected assets or JSON data.
   const headers = withSecurityHeaders(new Headers(res.headers));
   headers.set("Cache-Control", "private, no-store");
-  return new Response(res.body, {
+  const body = res.status === 204 || res.status === 205 || res.status === 304 ? null : res.body;
+  return new Response(body, {
     status: res.status,
     statusText: res.statusText,
     headers,

@@ -44,6 +44,17 @@ export interface H2HSummary {
   bans: H2HEdge[];
 }
 
+export interface H2HBarEntry {
+  map: string;
+  pp: number;
+  lowSample: boolean;
+  tag: VetoTag;
+  cmpWr: WinRate;
+  teamWr: WinRate;
+  cmpRounds: number;
+  teamRounds: number;
+}
+
 // Inline pure equivalents of format.ts so this module has zero runtime relative imports
 // and runs directly under Node's native TypeScript stripping as well as Next/tsc bundler mode.
 const mapTitle = (m: string) => m.charAt(0).toUpperCase() + m.slice(1);
@@ -153,6 +164,34 @@ export function computeH2HSummary(maps: [string, TeamMap][], compareTeam: TeamDo
     picks,
     bans,
   };
+}
+
+export function buildH2HEdgeSeries(
+  maps: [string, TeamMap][],
+  compareTeam: TeamDoc,
+): H2HBarEntry[] {
+  const entries: H2HBarEntry[] = [];
+  for (const [m, d] of maps) {
+    const edge = edgePp(d, compareTeam.maps[m]);
+    if (!edge) continue;
+    entries.push({
+      map: m,
+      pp: edge.pp,
+      lowSample: edge.lowSample,
+      tag: vetoTag(edge),
+      cmpWr: edge.cmpWr,
+      teamWr: edge.teamWr,
+      cmpRounds: edge.cmpWr.rounds,
+      teamRounds: edge.teamWr.rounds,
+    });
+  }
+  return entries.sort((a, b) => {
+    if (a.lowSample !== b.lowSample) return a.lowSample ? 1 : -1;
+    if (b.pp !== a.pp) return b.pp - a.pp;
+    const combinedDiff = b.cmpRounds + b.teamRounds - (a.cmpRounds + a.teamRounds);
+    if (combinedDiff !== 0) return combinedDiff;
+    return a.map.localeCompare(b.map);
+  });
 }
 
 export function buildPrepMarkdown(
