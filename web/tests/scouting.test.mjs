@@ -6,6 +6,7 @@ import {
   buildTellCallouts,
   buildUtilityBrief,
   filterTellsBySite,
+  formatSignedPp,
   summarizeOperatorKills,
   summarizeOperatorSide,
   summarizeUtilityByAbility,
@@ -284,6 +285,21 @@ describe("summarizeZoneImpact", () => {
     assert.equal(summarizeZoneImpact(rows, 5, 10, 2), null);
     // withoutRounds = 6 - 3 = 3, withoutWins = 7 - 3 = 4 > 3
     assert.equal(summarizeZoneImpact(rows, 5, 6, 7), null);
+  });
+});
+
+describe("formatSignedPp", () => {
+  it("formats positive, negative with Unicode minus, zero, and -0", () => {
+    assert.equal(formatSignedPp(12), "+12 pp");
+    assert.equal(formatSignedPp(-8), "\u22128 pp");
+    assert.equal(formatSignedPp(0), "0 pp");
+    assert.equal(formatSignedPp(-0), "0 pp");
+  });
+
+  it("falls back safely to 0 pp for non-finite numbers", () => {
+    assert.equal(formatSignedPp(Number.NaN), "0 pp");
+    assert.equal(formatSignedPp(Number.POSITIVE_INFINITY), "0 pp");
+    assert.equal(formatSignedPp(Number.NEGATIVE_INFINITY), "0 pp");
   });
 });
 

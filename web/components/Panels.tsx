@@ -9,6 +9,7 @@ import {
   buildTellCallouts,
   buildUtilityBrief,
   filterTellsBySite,
+  formatSignedPp,
   summarizeOperatorKills,
   summarizeOperatorSide,
   summarizeUtilityByAbility,
@@ -372,7 +373,7 @@ export function UtilityPanel({
           <div className="zone-impact-head">
             <strong>{map.zones[zoneImpact.zoneId]?.name ?? `Zone ${zoneImpact.zoneId}`} WR impact</strong>
             <span className={zoneImpact.deltaPp > 0 ? "wr-good" : zoneImpact.deltaPp < 0 ? "wr-bad" : "muted"}>
-              {zoneImpact.deltaPp > 0 ? `+${zoneImpact.deltaPp}` : zoneImpact.deltaPp < 0 ? `−${Math.abs(zoneImpact.deltaPp)}` : "0"} pp
+              {formatSignedPp(zoneImpact.deltaPp)}
             </span>
           </div>
           <div>
@@ -824,7 +825,7 @@ export function TellsPanel({
       )}
       {visibleTells.map((tl, i) => {
         const liftPp = tellLiftPp(tl.k, tl.n, tl.base);
-        const liftText = `${liftPp > 0 ? "+" : ""}${liftPp} pp vs usual`;
+        const liftText = `${formatSignedPp(liftPp)} vs usual`;
         return (
           <div key={i} className="tell-item">
             <KBar

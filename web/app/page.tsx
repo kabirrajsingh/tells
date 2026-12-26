@@ -11,7 +11,7 @@ import { buildSyntheticDemoReplay } from "@/lib/demoReplay";
 import { buildMapExportFilename } from "@/lib/exportMap";
 import { agentTitle, fillText, mapTitle, type NameCtx, pct, playerName, sideWord, teamAliases, teamName } from "@/lib/format";
 import { buildHeat } from "@/lib/heat";
-import { filterTellsBySite, tellLiftPp } from "@/lib/scouting";
+import { filterTellsBySite, formatSignedPp, tellLiftPp } from "@/lib/scouting";
 import { resolveGlobalShortcut } from "@/lib/shortcuts";
 import { ABILITY_COLOURS, ABILITY_SHAPES, HEAT_RGB, KILL_COLOUR, WINDOW_COLOURS } from "@/lib/style";
 import type { Card, DecodedMap, IndexDoc, Side, TeamDoc } from "@/lib/types";
@@ -158,6 +158,7 @@ export default function Home() {
     () => (index ? index.teams.some((t) => t.id === "3429") : false),
     [index],
   );
+  const hasC9Main = useMemo(() => (index ? index.teams.some((t) => t.id === "79") : false), [index]);
   const prepCompare = useMemo(() => {
     if (!index || !teamRef) {
       return { options: [] as IndexDoc["teams"], defaultId: null as string | null };
@@ -495,7 +496,7 @@ export default function Home() {
       const tipsByZone = new Map<number, string[]>();
       for (const tl of tellsList) {
         const lift = tellLiftPp(tl.k, tl.n, tl.base);
-        const liftTag = ` (${lift > 0 ? `+${lift}` : lift} pp vs usual)`;
+        const liftTag = ` (${formatSignedPp(lift)} vs usual)`;
         const line = `${fillText(tl.text, team, mapName!, ctx)} (${tl.k}/${tl.n})${liftTag}`;
         if (!tipsByZone.has(tl.zone)) tipsByZone.set(tl.zone, []);
         tipsByZone.get(tl.zone)!.push(line);
@@ -512,7 +513,7 @@ export default function Home() {
               : focus!.site === tl.site
         );
         const lift = tellLiftPp(tl.k, tl.n, tl.base);
-        const liftTag = ` (${lift > 0 ? `+${lift}` : lift} pp vs usual)`;
+        const liftTag = ` (${formatSignedPp(lift)} vs usual)`;
         const zoneLines = tipsByZone.get(tl.zone) ?? [];
         const tip = zoneLines.length > 1
           ? `${z.name} (${zoneLines.length} tells)\n${zoneLines.join("\n")}`
@@ -793,7 +794,7 @@ export default function Home() {
               ) : null,
             )}
           </select>
-          {(hasC9GC || topOpponent) && (
+          {(hasC9GC || hasC9Main || topOpponent) && (
             <div className="quick-team-row" role="group" aria-label="Quick team shortcuts">
               {hasC9GC && (
                 <button
@@ -803,6 +804,16 @@ export default function Home() {
                   onClick={() => selectTeam("3429")}
                 >
                   Cloud9 GC
+                </button>
+              )}
+              {hasC9Main && (
+                <button
+                  type="button"
+                  className={teamId === "79" ? "quick-pill on" : "quick-pill"}
+                  aria-pressed={teamId === "79"}
+                  onClick={() => selectTeam("79")}
+                >
+                  Cloud9
                 </button>
               )}
               {topOpponent && topOpponent.id !== "3429" && (
