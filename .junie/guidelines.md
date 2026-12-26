@@ -29,8 +29,8 @@ TELLS is a visual VALORANT scouting tool (Cloud9 × JetBrains hackathon, Categor
 | Analysis + JSON export | `pipeline/tells/analyze.py` | `make analyze` |
 | Tests (synthetic maps only) | `pipeline/tests/` | `make test` |
 | Web app (Next.js 16 static export) | `web/` | `make dev`, `make web` (`npm run typecheck`, `npm run build`) |
-| Web unit tests (`11` suites) | `web/tests/` | `cd web && npm test` or "Web: unit tests" |
-| Headless Chrome CDP E2E smoke | `web/scripts/smoke-cdp.mjs` | `cd web && npm run smoke` (after `npm run build`; 10 views + 7 interactive/resilience flows, incl. Map PNG export, + `?demo=1` privacy guard) |
+| Web unit tests (`12` suites) | `web/tests/` | `cd web && npm test` or "Web: unit tests" |
+| Headless Chrome CDP E2E smoke | `web/scripts/smoke-cdp.mjs` | `cd web && npm run smoke` (requires local `web/public/data/` + `npm run build`; 10 views + 8 interactive/resilience flows, incl. Map PNG export & keyboard shortcuts, with live CSP enforced + `?demo=1` privacy guard) |
 | Judge auth middleware (fail-closed) | `web/functions/_middleware.ts` | Tested in `web/tests/middleware.test.mjs` |
 | Shared IDE run configs (`9` total) | `.run/` | Incl. "Web: unit tests", "Web: Chrome CDP smoke", and "Data safety check" |
 | Saved SQL for the Database tool window | `pipeline/queries/` | Run against `data/tells.duckdb` |
@@ -41,10 +41,11 @@ TELLS is a visual VALORANT scouting tool (Cloud9 × JetBrains hackathon, Categor
 - TypeScript strict (`cd web && npm run typecheck`). The web app reads only `web/public/data/*.json`. Types are in `web/lib/types.ts` and must match `analyze.py`.
 - Keep Qodana at **0/0/0** (0 Critical, 0 High, 0 Moderate) with **zero `# noqa` suppressions**.
 - Next.js 16 differs from older versions: read `web/node_modules/next/dist/docs/` before using a Next API.
-- `web/functions/_middleware.ts` enforces fail-closed HTTP Basic Auth (`JUDGE_USER` / `JUDGE_PASS`) for Cloudflare Pages judge access. Never bypass or weaken it.
+- `web/functions/_middleware.ts` enforces fail-closed HTTP Basic Auth (`JUDGE_USER` / `JUDGE_PASS`) for Cloudflare Pages judge access with 7 hardened security headers (`Content-Security-Policy`, `Strict-Transport-Security`, `Permissions-Policy`, `X-Content-Type-Options: nosniff`, `X-Frame-Options: DENY`, `Referrer-Policy: no-referrer`, `X-Robots-Tag: noindex, nofollow`) and distinct `Cache-Control` (`no-store` on `401`, `private, no-store` on `200`). Never bypass or weaken it.
 - Colours come from `web/lib/style.ts` (validated categorical slots, each paired with a shape).
 - Before pushing: run `make test`, `make check-data-safety`, and `cd web && npm test && npm run typecheck && npm run build`.
+- Coach keyboard shortcuts (`web/lib/shortcuts.ts`): `1`–`5` switch tabs, `D` toggles demo names, and `?` opens the shortcuts dialog (with Escape and focus restore).
 - Operator summary includes an `Opening duels` tile and a `Kill timing` mini-bar profile (`0–20 s`, `20–40 s`, `40 s+`, median kill time); Tells includes a `Copy IGL callouts` button (plain-text Slack/Discord paste, `?demo=1` redaction-safe, live-region status).
 - `MapCanvas` zoom controls include a tactical map PNG export (`PNG` button) that downloads a labeled dark-banner PNG with title, subtitle, `TELLS` mark, and a `?demo=1`-safe filename (`tells-<team>-<map>-<tab>-<side>.png`).
-- After a UI change, build, run `cd web && npm run smoke` (`web/scripts/smoke-cdp.mjs`), and look at the result in demo mode before calling it done.
+- After a UI change, build, run `cd web && npm run smoke` (`web/scripts/smoke-cdp.mjs`, requires local `web/public/data/` + `npm run build`), and look at the result in demo mode before calling it done.
 - Log each agent session in `AI_SHOWCASE.md`: the prompt, what the agent did, what failed, and what was caught.

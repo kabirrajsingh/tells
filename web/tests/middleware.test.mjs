@@ -29,6 +29,21 @@ function assertSecurityHeaders(res, label) {
   assert.equal(res.headers.get("X-Frame-Options"), "DENY", `${label}: expected X-Frame-Options DENY`);
   assert.equal(res.headers.get("Referrer-Policy"), "no-referrer", `${label}: expected Referrer-Policy no-referrer`);
   assert.equal(res.headers.get("X-Robots-Tag"), "noindex, nofollow", `${label}: expected X-Robots-Tag noindex, nofollow`);
+  assert.equal(
+    res.headers.get("Strict-Transport-Security"),
+    "max-age=31536000; includeSubDomains",
+    `${label}: expected Strict-Transport-Security`,
+  );
+  assert.equal(
+    res.headers.get("Permissions-Policy"),
+    "camera=(), microphone=(), geolocation=(), payment=(), usb=()",
+    `${label}: expected Permissions-Policy`,
+  );
+  assert.equal(
+    res.headers.get("Content-Security-Policy"),
+    "default-src 'self'; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self' data:; connect-src 'self'; frame-ancestors 'none'; base-uri 'self'; form-action 'self'",
+    `${label}: expected Content-Security-Policy`,
+  );
 }
 
 function assertUnauthorized(result, label) {
@@ -65,6 +80,7 @@ describe("Cloudflare judge auth middleware", () => {
     const cases = [
       ["missing header", undefined],
       ["non-Basic scheme", "Bearer abc"],
+      ["empty Basic credentials", "Basic"],
       ["invalid base64", "Basic !!!"],
       ["missing colon", "Basic YWJj"],
       ["wrong user", `Basic ${btoa("other:secret")}`],
@@ -100,5 +116,21 @@ describe("Cloudflare judge auth middleware", () => {
     assert.equal(result.res.headers.get("Content-Type"), "application/json");
     assert.equal(result.res.headers.get("Cache-Control"), "private, no-store");
     assertSecurityHeaders(result.res, "valid auth");
+  });
+
+  it("accepts RFC 7617 case-insensitive Basic scheme prefixes", async () => {
+    const env = { JUDGE_USER: "judge", JUDGE_PASS: "secret" };
+    const token = btoa("judge:secret");
+    for (const scheme of ["basic", "BASIC"]) {
+      const result = await invoke({
+        env,
+        auth: `${scheme} ${token}`,
+      });
+      assert.equal(result.res.status, 200, `${scheme}: expected 200`);
+      assert.equal(result.nextCalls, 1, `${scheme}: expected next() once`);
+      assert.equal(result.body, "secret-payload", `${scheme}: unexpected body`);
+      assert.equal(result.res.headers.get("Cache-Control"), "private, no-store", `${scheme}: expected private, no-store`);
+      assertSecurityHeaders(result.res, `${scheme} scheme`);
+    }
   });
 });

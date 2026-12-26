@@ -15,6 +15,8 @@ import path from "node:path";
 import { fileURLToPath } from "node:url";
 
 const OUT_DIR = fileURLToPath(new URL("../out", import.meta.url));
+const CSP_HEADER =
+  "default-src 'self'; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self' data:; connect-src 'self'; frame-ancestors 'none'; base-uri 'self'; form-action 'self'";
 const MIME_TYPES = {
   ".html": "text/html; charset=utf-8",
   ".js": "application/javascript; charset=utf-8",
@@ -139,7 +141,10 @@ function startStaticServer(rootDir) {
 
     const ext = path.extname(filePath).toLowerCase();
     const contentType = MIME_TYPES[ext] ?? "application/octet-stream";
-    res.writeHead(200, { "Content-Type": contentType });
+    res.writeHead(200, {
+      "Content-Type": contentType,
+      "Content-Security-Policy": CSP_HEADER,
+    });
     fs.createReadStream(filePath).pipe(res);
   });
 
@@ -850,11 +855,11 @@ async function main() {
       },
     );
 
-    // --- 7 Interactive / Resilience Flows ---
+    // --- 8 Interactive / Resilience Flows ---
 
     // Flow 1: 2D demo replay modal open + canvas/controls + Escape close
     {
-      const label = "Flow 1/7: 2D demo replay modal & Escape close";
+      const label = "Flow 1/8: 2D demo replay modal & Escape close";
       const loaded = await navigateAndWait(
         "/?demo=1&tab=tells",
         `Boolean(document.querySelector("#panel-tells .panel"))`,
@@ -923,7 +928,7 @@ async function main() {
 
     // Flow 2: Operator view summary + Kill timing + shift button toggle
     {
-      const label = "Flow 2/7: Operator summary, Kill timing & shift toggle";
+      const label = "Flow 2/8: Operator summary, Kill timing & shift toggle";
       const loaded = await navigateAndWait(
         "/?demo=1&tab=operator",
         `Boolean(document.querySelector("#panel-operator .op-summary"))`,
@@ -985,7 +990,7 @@ async function main() {
 
     // Flow 3: Tells Copy IGL callouts button + clipboard privacy
     {
-      const label = "Flow 3/7: Tells Copy IGL callouts button";
+      const label = "Flow 3/8: Tells Copy IGL callouts button";
       const loaded = await navigateAndWait(
         "/?demo=1&tab=tells",
         `Boolean(document.querySelector("#panel-tells .panel"))`,
@@ -1039,7 +1044,7 @@ async function main() {
 
     // Flow 4: Veto Simulator Auto-suggest BO3 -> single-click Undo -> Reset
     {
-      const label = "Flow 4/7: Veto Simulator Auto / Undo / Reset";
+      const label = "Flow 4/8: Veto Simulator Auto / Undo / Reset";
       const loaded = await navigateAndWait(
         `/?demo=1&tab=prep&cmp=${encodeURIComponent(prepCmpId)}`,
         `Boolean(document.querySelector("#panel-prep .veto-board"))`,
@@ -1101,7 +1106,7 @@ async function main() {
 
     // Flow 5: Invalid URL resilience
     {
-      const label = "Flow 5/7: Invalid URL resilience";
+      const label = "Flow 5/8: Invalid URL resilience";
       const badRoute = "/?demo=1&team=does-not-exist&map=no-such-map&zone=999";
       const loaded = await navigateAndWait(
         badRoute,
@@ -1120,7 +1125,7 @@ async function main() {
 
     // Flow 6: Tactical map PNG export + filename/data-URL + privacy guard
     {
-      const label = "Flow 6/7: Map PNG export";
+      const label = "Flow 6/8: Map PNG export";
       const loaded = await navigateAndWait(
         "/?demo=1",
         `Boolean(document.querySelector("#panel-utility .evidence") && document.querySelector("canvas") && document.querySelector("canvas").width > 0 && document.querySelector("button[aria-label='Export tactical map as PNG']"))`,
@@ -1212,9 +1217,107 @@ async function main() {
       }
     }
 
-    // Flow 7: Aggregate privacy verification across all ?demo=1 views + clipboard + PNG export
+    // Flow 7: Keyboard shortcuts (? modal + Escape close + number-key tab switch)
     {
-      const label = "Flow 7/7: ?demo=1 privacy guard";
+      const label = "Flow 7/8: Keyboard shortcuts (? modal + number-key tab switch)";
+      const loaded = await navigateAndWait(
+        "/?demo=1",
+        `Boolean(document.querySelector("#panel-utility .evidence"))`,
+      );
+      if (!loaded) {
+        fail(label, "could not load /?demo=1 for keyboard shortcuts flow");
+      } else {
+        await cdp.send("Input.dispatchKeyEvent", {
+          type: "keyDown",
+          key: "?",
+          text: "?",
+          code: "Slash",
+          modifiers: 8, // Shift
+          windowsVirtualKeyCode: 191,
+          nativeVirtualKeyCode: 191,
+        });
+        await cdp.send("Input.dispatchKeyEvent", {
+          type: "keyUp",
+          key: "?",
+          code: "Slash",
+          modifiers: 8, // Shift
+          windowsVirtualKeyCode: 191,
+          nativeVirtualKeyCode: 191,
+        });
+        const modalOpen = await waitFor(
+          `Boolean(document.querySelector("[role='dialog'] #shortcuts-title"))`,
+          4000,
+        );
+        const overflowLocked = modalOpen
+          ? await cdp.eval(`document.body.style.overflow`)
+          : null;
+
+        await cdp.send("Input.dispatchKeyEvent", {
+          type: "rawKeyDown",
+          key: "Escape",
+          code: "Escape",
+          windowsVirtualKeyCode: 27,
+          nativeVirtualKeyCode: 27,
+        });
+        await cdp.send("Input.dispatchKeyEvent", {
+          type: "keyUp",
+          key: "Escape",
+          code: "Escape",
+          windowsVirtualKeyCode: 27,
+          nativeVirtualKeyCode: 27,
+        });
+        const modalClosed = modalOpen
+          ? await waitFor(`!document.querySelector("[role='dialog']")`, 4000)
+          : false;
+        const overflowAfter = modalClosed
+          ? await cdp.eval(`document.body.style.overflow`)
+          : null;
+
+        await cdp.send("Input.dispatchKeyEvent", {
+          type: "keyDown",
+          key: "2",
+          text: "2",
+          code: "Digit2",
+          windowsVirtualKeyCode: 50,
+          nativeVirtualKeyCode: 50,
+        });
+        await cdp.send("Input.dispatchKeyEvent", {
+          type: "keyUp",
+          key: "2",
+          code: "Digit2",
+          windowsVirtualKeyCode: 50,
+          nativeVirtualKeyCode: 50,
+        });
+        const switchedOk = await waitFor(
+          `Boolean(document.querySelector("#panel-operator .op-summary")) && new URLSearchParams(location.search).get("tab") === "operator"`,
+          4000,
+        );
+        const switchState = switchedOk
+          ? null
+          : await cdp.eval(`({ hasOp: Boolean(document.querySelector("#panel-operator .op-summary")), tab: new URLSearchParams(location.search).get("tab") })`);
+
+        const issues = await checkBucketAndPrivacy(label, true);
+        if (!modalOpen) issues.push("? did not open shortcuts dialog (#shortcuts-title)");
+        else {
+          if (overflowLocked !== "hidden") {
+            issues.push(`body overflow did not lock on shortcuts modal open (${JSON.stringify(overflowLocked)})`);
+          }
+          if (!modalClosed) issues.push("Escape did not close shortcuts dialog");
+          else if (overflowAfter !== "") {
+            issues.push(`body overflow did not restore after Escape (${JSON.stringify(overflowAfter)})`);
+          }
+        }
+        if (!switchedOk) {
+          issues.push(`key '2' did not switch to operator tab: ${JSON.stringify(switchState)}`);
+        }
+        if (issues.length) fail(label, issues.join("; "));
+        else pass(label, "? opened modal (overflow locked), Escape closed (restored), '2' switched to ?tab=operator, 0 CSP/privacy issues");
+      }
+    }
+
+    // Flow 8: Aggregate privacy verification across all ?demo=1 views + clipboard + PNG export + shortcuts
+    {
+      const label = "Flow 8/8: ?demo=1 privacy guard";
       if (totalPrivacyLeaks > 0) {
         fail(label, `[REDACTED_COUNT=${totalPrivacyLeaks}] across ${privacyScopesChecked} checks (${privacy.teamCount} teams + ${privacy.playerCount} players checked)`);
       } else {

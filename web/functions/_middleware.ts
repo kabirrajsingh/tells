@@ -18,6 +18,10 @@ const SECURITY_HEADERS: Record<string, string> = {
   "X-Frame-Options": "DENY",
   "Referrer-Policy": "no-referrer",
   "X-Robots-Tag": "noindex, nofollow",
+  "Strict-Transport-Security": "max-age=31536000; includeSubDomains",
+  "Permissions-Policy": "camera=(), microphone=(), geolocation=(), payment=(), usb=()",
+  "Content-Security-Policy":
+    "default-src 'self'; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self' data:; connect-src 'self'; frame-ancestors 'none'; base-uri 'self'; form-action 'self'",
 };
 
 function withSecurityHeaders(headers: Headers): Headers {
@@ -59,13 +63,14 @@ export async function onRequest(context: PagesContext): Promise<Response> {
   }
 
   const header = context.request.headers.get("Authorization") ?? "";
-  if (!header.startsWith("Basic ")) {
+  const match = /^Basic\s+(.+)$/i.exec(header.trim());
+  if (!match) {
     return unauthorized();
   }
 
   let decoded = "";
   try {
-    decoded = atob(header.slice(6).trim());
+    decoded = atob(match[1].trim());
   } catch {
     return unauthorized();
   }

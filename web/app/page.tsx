@@ -12,6 +12,7 @@ import { buildMapExportFilename } from "@/lib/exportMap";
 import { agentTitle, fillText, mapTitle, type NameCtx, pct, playerName, sideWord, teamAliases, teamName } from "@/lib/format";
 import { buildHeat } from "@/lib/heat";
 import { filterTellsBySite, tellLiftPp } from "@/lib/scouting";
+import { resolveGlobalShortcut } from "@/lib/shortcuts";
 import { ABILITY_COLOURS, ABILITY_SHAPES, HEAT_RGB, KILL_COLOUR, WINDOW_COLOURS } from "@/lib/style";
 import type { Card, DecodedMap, IndexDoc, Side, TeamDoc } from "@/lib/types";
 import { buildUrlSearch, parseUrlState, type CmpChoice, type SideSel, type Tab, type UtilCat, type VetoParam } from "@/lib/urlState";
@@ -57,6 +58,7 @@ export default function Home() {
   const [focus, setFocus] = useState<{ zones: number[]; site: number | null } | null>(null);
   const [tellSiteFilter, setTellSiteFilter] = useState<number | null>(null);
   const [activeReplay, setActiveReplay] = useState<{ id: string; title: string; initialT?: number } | null>(null);
+  const [showShortcuts, setShowShortcuts] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [teamError, setTeamError] = useState<string | null>(null);
   const [mapError, setMapError] = useState<string | null>(null);
@@ -68,6 +70,10 @@ export default function Home() {
   const mapNameRef = useRef<string | null>(null);
   const preserveFocusOnceRef = useRef(false);
   const tabRefs = useRef<Partial<Record<Tab, HTMLButtonElement | null>>>({});
+  const helpBtnRef = useRef<HTMLButtonElement>(null);
+  const shortcutsCloseBtnRef = useRef<HTMLButtonElement>(null);
+  const wasShortcutsOpenRef = useRef(false);
+  const selectTabRef = useRef<(next: Tab) => void>(() => {});
   const linkTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
 
   useEffect(() => {
@@ -327,6 +333,7 @@ export default function Home() {
     else if (next === "operator" && side === "both") setSide("defender");
     setTab(next);
   }
+  selectTabRef.current = selectTab;
 
   function changeAgentFilter(nextAgent: string) {
     setAgentFilter(nextAgent);
@@ -553,6 +560,71 @@ export default function Home() {
     return buildSyntheticDemoReplay(activeMap, spec);
   }, [activeReplay, demo, activeMap, tm]);
 
+  const replayOpen = Boolean(activeReplayClips && activeMap && activeReplay);
+  const shortcutsOpen = showShortcuts && !replayOpen;
+
+  useEffect(() => {
+    if (shortcutsOpen) {
+      wasShortcutsOpenRef.current = true;
+      const prevOverflow = document.body.style.overflow;
+      document.body.style.overflow = "hidden";
+      shortcutsCloseBtnRef.current?.focus();
+      return () => {
+        document.body.style.overflow = prevOverflow;
+      };
+    }
+    if (wasShortcutsOpenRef.current) {
+      wasShortcutsOpenRef.current = false;
+      helpBtnRef.current?.focus();
+    }
+  }, [shortcutsOpen]);
+
+  useEffect(() => {
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (shortcutsOpen) {
+        if (e.key === "Escape") {
+          e.preventDefault();
+          setShowShortcuts(false);
+          return;
+        }
+        if (e.key === "Tab") {
+          e.preventDefault();
+          shortcutsCloseBtnRef.current?.focus();
+          return;
+        }
+      }
+      const target =
+        typeof HTMLElement !== "undefined" && e.target instanceof HTMLElement
+          ? { tagName: e.target.tagName, isContentEditable: e.target.isContentEditable }
+          : null;
+      const action = resolveGlobalShortcut(
+        {
+          key: e.key,
+          ctrlKey: e.ctrlKey,
+          metaKey: e.metaKey,
+          altKey: e.altKey,
+          target,
+        },
+        shortcutsOpen || replayOpen,
+      );
+      if (!action) return;
+      if (action.kind === "help") {
+        if (replayOpen) return;
+        e.preventDefault();
+        setShowShortcuts((v) => !v);
+      } else if (action.kind === "tab") {
+        if (!ready) return;
+        e.preventDefault();
+        selectTabRef.current(action.tab);
+      } else if (action.kind === "toggleDemo") {
+        e.preventDefault();
+        setDemo((v) => !v);
+      }
+    };
+    window.addEventListener("keydown", onKeyDown);
+    return () => window.removeEventListener("keydown", onKeyDown);
+  }, [ready, shortcutsOpen, replayOpen]);
+
   if (error) return <main className="empty">{error}</main>;
   if (!index || !teamId || !teamRef) return <main className="empty">Loading TELLS…</main>;
 
@@ -644,6 +716,18 @@ export default function Home() {
                 ? "Could not copy link"
                 : ""}
           </span>
+          <button
+            ref={helpBtnRef}
+            type="button"
+            className="chip help-btn"
+            aria-label="Keyboard shortcuts"
+            aria-haspopup="dialog"
+            aria-expanded={shortcutsOpen}
+            title="Keyboard shortcuts (?)"
+            onClick={() => setShowShortcuts((v) => !v)}
+          >
+            ?
+          </button>
           <Link href={demo ? "/label?demo=1" : "/label"} className="link">Callouts</Link>
           <Link href={demo ? "/method?demo=1" : "/method"} className="link">How it works</Link>
         </div>
@@ -1099,7 +1183,7 @@ export default function Home() {
         </aside>
       )}
 
-      {activeReplayClips && activeMap && activeReplay && (
+      {replayOpen && activeReplayClips && activeMap && activeReplay && (
         <RoundReplay
           map={activeMap}
           clips={activeReplayClips}
@@ -1108,6 +1192,57 @@ export default function Home() {
           demoNote={demo ? "Synthetic demo preview · judge login unlocks real match replays" : undefined}
           onClose={() => setActiveReplay(null)}
         />
+      )}
+
+      {shortcutsOpen && (
+        <div
+          className="modal-backdrop no-print"
+          onClick={() => setShowShortcuts(false)}
+        >
+          <div
+            className="modal shortcuts-modal"
+            role="dialog"
+            aria-modal="true"
+            aria-labelledby="shortcuts-title"
+            onClick={(e) => e.stopPropagation()}
+          >
+            <div className="modal-head">
+              <div>
+                <h3 id="shortcuts-title" style={{ margin: 0 }}>Keyboard shortcuts</h3>
+                <p className="muted" style={{ margin: "2px 0 0", fontSize: 12.5 }}>
+                  Disabled while typing in inputs, selects, or editable fields.
+                </p>
+              </div>
+              <button
+                ref={shortcutsCloseBtnRef}
+                type="button"
+                className="btn-close"
+                aria-label="Close keyboard shortcuts"
+                onClick={() => setShowShortcuts(false)}
+              >
+                ✕
+              </button>
+            </div>
+            <dl className="shortcuts-list">
+              <dt><kbd>1</kbd>–<kbd>5</kbd></dt>
+              <dd>Switch tabs (Utility, Operator, Tells, Predictability, Match Prep)</dd>
+              <dt><kbd>←</kbd> / <kbd>→</kbd> / <kbd>Home</kbd> / <kbd>End</kbd></dt>
+              <dd>Navigate tab bar</dd>
+              <dt><kbd>+</kbd> / <kbd>−</kbd> / <kbd>0</kbd></dt>
+              <dd>Zoom in, out, reset map</dd>
+              <dt>Arrow keys</dt>
+              <dd>Pan map when zoomed</dd>
+              <dt><kbd>Space</kbd> / <kbd>←</kbd> / <kbd>→</kbd></dt>
+              <dd>Play/pause &amp; scrub 2D replay</dd>
+              <dt><kbd>D</kbd></dt>
+              <dd>Toggle demo names (<code>?demo=1</code>)</dd>
+              <dt><kbd>?</kbd></dt>
+              <dd>Open or close this dialog</dd>
+              <dt><kbd>Esc</kbd></dt>
+              <dd>Close open dialog</dd>
+            </dl>
+          </div>
+        </div>
       )}
     </div>
   );

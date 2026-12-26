@@ -5,13 +5,13 @@ Next.js 16 static export. It reads the JSON aggregates in `public/data/` (writte
 ```bash
 npm install
 npm run dev        # http://localhost:3000  (?demo=1 hides non-Cloud9 names & plays synthetic 2D demo replay)
-npm test           # 11 Node test suites: callouts, data, demoReplay, exportMap, format, heat, middleware, prep, scouting, urlState, veto
+npm test           # 12 Node test suites: callouts, data, demoReplay, exportMap, format, heat, middleware, prep, scouting, shortcuts, urlState, veto
 npm run typecheck  # strict TypeScript check
 npm run build      # static site in out/
-npm run smoke      # zero-dep headless Chrome CDP E2E check (requires public/data/ + npm run build: 10 views + 7 interactive/resilience flows, incl. Map PNG export, + ?demo=1 privacy guard)
+npm run smoke      # zero-dep headless Chrome CDP E2E check (requires local public/data/ + npm run build: 10 views + 8 interactive/resilience flows, incl. Map PNG export & keyboard shortcuts, with live CSP enforced + ?demo=1 privacy guard)
 ```
 
-- `app/page.tsx`: scouting view (9/9 filters, click-zone cross-filtering, 5 tabs with WAI-ARIA keyboard tablist navigation via `ArrowLeft`/`ArrowRight`/`Home`/`End`, skip link, live status region, top-bar `Copy link` button, URL state sync including `?cmp=<teamId>` / `?cmp=off`, `?veto=sunset,lotus,...` / `?veto=auto`, and `?zone=<id>`, map, insight cards, replay trigger)
+- `app/page.tsx`: scouting view (9/9 filters, click-zone cross-filtering, 5 tabs with WAI-ARIA keyboard tablist navigation via `ArrowLeft`/`ArrowRight`/`Home`/`End`, coach keyboard shortcuts `1`–`5` tabs / `D` demo names toggle / `?` shortcuts dialog with Escape/focus restore, skip link, live status region, top-bar `Copy link` button, URL state sync including `?cmp=<teamId>` / `?cmp=off`, `?veto=sunset,lotus,...` / `?veto=auto`, and `?zone=<id>`, map, insight cards, replay trigger)
 - `app/method/page.tsx`: "How it works" (ray diagram, held-out error IQR & stacked bin charts, all-15 plausibility table, backtest, PI vs WR, tournament coverage)
 - `app/icon.svg`: app favicon / mark
 - `app/label/page.tsx`: dev-only Callout Labeller with JSON import (positional `0`/`1`/`2`, compass, or current site keys), edit reset, and `geometry.py`-compatible positional export to `pipeline/tells/callouts/<map>.json`
@@ -23,13 +23,14 @@ npm run smoke      # zero-dep headless Chrome CDP E2E check (requires public/dat
 - `lib/demoReplay.ts`: deterministic, zero-GRID-data synthetic tactical execute generator for `?demo=1`
 - `lib/prep.ts`: extracted pure helpers for the Match Prep Dossier
 - `lib/scouting.ts`: extracted pure scouting panel helpers (incl. `summarizeOperatorSide` with `byBuy` Op-round accuracy for double-Op rounds)
+- `lib/shortcuts.ts`: pure coach keyboard shortcut helpers (`1`–`5` tabs, `D` demo names toggle, `?` shortcuts dialog with Escape/focus restore)
 - `lib/urlState.ts`: URL query-state helpers (incl. shareable Head-to-Head `?cmp=<teamId>` / `?cmp=off`, custom `?veto=sunset,lotus,...` / `?veto=auto`, and focused zone `?zone=<id>` sync)
 - `lib/veto.ts`: pure BO3 veto simulator helpers (7-step VCT/GC `Ban 1 → Ban 2 → Pick 1 → Pick 2 → Ban 3 → Ban 4 → Decider` flow, `Auto-suggest BO3`, explicit `<Team> starts ATK/DEF` start-side guidance, and export formatting)
-- `scripts/smoke-cdp.mjs`: zero-dependency headless Chrome CDP E2E check (`npm run smoke` after `npm run build`) verifying 10 views, 7 interactive/resilience flows (incl. Map PNG export), and a `?demo=1` non-C9 team-name privacy guard
-- `tests/`: `callouts.test.mjs`, `data.test.mjs`, `demoReplay.test.mjs`, `exportMap.test.mjs`, `format.test.mjs`, `heat.test.mjs`, `middleware.test.mjs`, `prep.test.mjs`, `scouting.test.mjs`, `urlState.test.mjs`, `veto.test.mjs` (Node built-in test runner)
+- `scripts/smoke-cdp.mjs`: zero-dependency headless Chrome CDP E2E check (`cd web && npm run smoke`; requires local `web/public/data/` + `npm run build`) verifying 10 views + 8 interactive/resilience flows, incl. Map PNG export & keyboard shortcuts, with live CSP enforced + `?demo=1` privacy guard
+- `tests/`: `callouts.test.mjs`, `data.test.mjs`, `demoReplay.test.mjs`, `exportMap.test.mjs`, `format.test.mjs`, `heat.test.mjs`, `middleware.test.mjs`, `prep.test.mjs`, `scouting.test.mjs`, `shortcuts.test.mjs`, `urlState.test.mjs`, `veto.test.mjs` (Node built-in test runner)
 - `public/robots.txt`: defense-in-depth crawler block (`Disallow: /`)
-- `functions/_middleware.ts`: Cloudflare Pages fail-closed HTTP Basic Auth (`JUDGE_USER` / `JUDGE_PASS`) with security headers (`X-Robots-Tag: noindex, nofollow`, `X-Frame-Options: DENY`, `X-Content-Type-Options: nosniff`, `Referrer-Policy: no-referrer`, `Cache-Control: private, no-store`)
+- `functions/_middleware.ts`: Cloudflare Pages fail-closed HTTP Basic Auth (`JUDGE_USER` / `JUDGE_PASS`) with 7 hardened security headers (`Content-Security-Policy`, `Strict-Transport-Security`, `Permissions-Policy`, `X-Content-Type-Options: nosniff`, `X-Frame-Options: DENY`, `Referrer-Policy: no-referrer`, `X-Robots-Tag: noindex, nofollow`) and distinct `Cache-Control` (`no-store` on `401`, `private, no-store` on `200`)
 
 *URL parameters: `?demo=1` anonymises non-Cloud9 names and uses synthetic 2D replays; `?cat=thrown&rays=1` deep-links directly to thrown utility with cast-to-landing aim rays; `?cmp=<teamId>` (or `?cmp=off`) shares Head-to-Head comparison state; `?veto=sunset,lotus,...` shares a custom BO3 veto sequence and `?veto=auto` opens the Match Prep Dossier with an auto-suggested BO3 veto sequence; `?zone=<id>` shares a focused zone cross-filter with Zone WR impact.*
 
-*Layout and accessibility: Responsive laptop layout tuned for `1280×800` and `1440×900` viewports. Supports WAI-ARIA keyboard tablist navigation (`ArrowLeft`/`ArrowRight`/`Home`/`End`), keyboard map zoom (`+`/`−`/`0`) and arrow-key pan, `prefers-reduced-motion`, skip link, live status region, and a focus-trapped `RoundReplay` modal.*
+*Layout and accessibility: Responsive laptop layout tuned for `1280×800` and `1440×900` viewports. Supports coach keyboard shortcuts (`1`–`5` tabs, `D` demo names toggle, `?` shortcuts dialog with Escape/focus restore), WAI-ARIA keyboard tablist navigation (`ArrowLeft`/`ArrowRight`/`Home`/`End`), keyboard map zoom (`+`/`−`/`0`) and arrow-key pan, `prefers-reduced-motion`, skip link, live status region, and a focus-trapped `RoundReplay` modal.*

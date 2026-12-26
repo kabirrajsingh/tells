@@ -29,7 +29,7 @@
 | **Methodology (`/method`)** | Ray and throw diagrams, held-out error IQR chart, error-distribution bins, geometric plausibility across all 15 abilities, chronological backtest, PI vs win-rate quartiles, and 39-tournament coverage. |
 | **Callout Labeller (`/label`)** | Dev-only tool to customize the official VALORANT callouts shipped for all 12 maps. Supports JSON import (matching positional, compass, or current site keys), edit reset, and `geometry.py`-compatible positional export to `pipeline/tells/callouts/<map>.json`. |
 
-*Accessibility: WAI-ARIA keyboard tablist navigation (`ArrowLeft`/`ArrowRight`/`Home`/`End`), keyboard map zoom (`+`/`−`/`0`), `prefers-reduced-motion` support, skip link, live status region, and `RoundReplay` modal focus trap with arrow-key timeline scrubbing.*
+*Accessibility & shortcuts: Coach keyboard shortcuts (`1`–`5` tabs, `D` demo names toggle, `?` shortcuts dialog with Escape/focus restore), WAI-ARIA keyboard tablist navigation (`ArrowLeft`/`ArrowRight`/`Home`/`End`), keyboard map zoom (`+`/`−`/`0`), `prefers-reduced-motion` support, skip link, live status region, and `RoundReplay` modal focus trap with arrow-key timeline scrubbing.*
 
 ## Empirical validation (18,473 held-out ground-truth damage events)
 
@@ -82,7 +82,7 @@ pipeline/tells/geometry.py   → 50 cm occupancy grids, zones, callout overrides
 pipeline/tells/landings.py   → standardized ridge throw models (5-fold game-grouped CV) + trapwire GT check
 pipeline/tells/analyze.py    → backtest, PI vs WR, anti-strat, 2D replay clips → web/public/data/ (32 MB)
         ▼
-web/  Next.js 16 static export (incl. pure web/lib/prep.ts, web/lib/scouting.ts, web/lib/urlState.ts & web/lib/veto.ts helpers) + Cloudflare Pages Functions HTTP Basic Auth (functions/_middleware.ts) & robots.txt (Disallow: /)
+web/  Next.js 16 static export (incl. pure web/lib/prep.ts, web/lib/scouting.ts, web/lib/shortcuts.ts, web/lib/urlState.ts & web/lib/veto.ts helpers) + Cloudflare Pages Functions HTTP Basic Auth (functions/_middleware.ts) & robots.txt (Disallow: /)
 ```
 
 Stack: Python 3.14, DuckDB, NumPy, PyArrow · Next.js 16, React 19, TypeScript, Canvas 2D, SVG.
@@ -94,7 +94,7 @@ Stack: Python 3.14, DuckDB, NumPy, PyArrow · Next.js 16, React 19, TypeScript, 
 ```bash
 make test                                                             # 21 synthetic Python unit tests (no GRID data used)
 make check-data-safety                                                # confirms zero licensed data files are tracked in git
-cd web && npm ci && npm test && npm run typecheck && npm run build    # 11 web test suites (callouts, data, demoReplay, exportMap, format, heat, middleware, prep, scouting, urlState, veto) + strict TS + static export in web/out
+cd web && npm ci && npm test && npm run typecheck && npm run build    # 12 web test suites (callouts, data, demoReplay, exportMap, format, heat, middleware, prep, scouting, shortcuts, urlState, veto) + strict TS + static export in web/out
 ```
 
 **Full data rebuild** (requires local licensed GRID clone *next to* this repo, or `STL_DATA_DIR`):
@@ -105,10 +105,10 @@ make setup     # Python venv + npm install
 make data      # ingest → prepare → analyze (260,661 landings, 160 teams, 12 maps)
 make dev       # http://localhost:3000   (add ?demo=1 to hide non-Cloud9 names & use synthetic 2D replay)
 make web       # static export in web/out
-cd web && npm run smoke   # zero-dep headless Chrome CDP E2E check (requires local web/public/data/ + npm run build: 10 views + 7 interactive/resilience flows, incl. Map PNG export, + ?demo=1 privacy guard)
+cd web && npm run smoke   # zero-dep headless Chrome CDP E2E check (requires local web/public/data/ + npm run build: 10 views + 8 interactive/resilience flows, incl. Map PNG export & keyboard shortcuts, with live CSP enforced + ?demo=1 privacy guard)
 ```
 
-**Judge-login hosting (Cloudflare Pages — live):** `https://tells-c9.pages.dev/` (deployed from `web/out` with `web/functions/_middleware.ts` and encrypted env vars `JUDGE_USER` / `JUDGE_PASS`; fails closed with HTTP `401` if unset, sets `Cache-Control: private, no-store` on authenticated responses, and ships defense-in-depth `web/public/robots.txt` with `Disallow: /`). Judge credentials are shared privately via Devpost testing instructions, never committed to git.
+**Judge-login hosting (Cloudflare Pages — live):** `https://tells-c9.pages.dev/` (deployed from `web/out` with `web/functions/_middleware.ts` and encrypted env vars `JUDGE_USER` / `JUDGE_PASS`; fails closed with HTTP `401` if unset, sets 7 hardened security headers — `Content-Security-Policy`, `Strict-Transport-Security`, `Permissions-Policy`, `X-Content-Type-Options: nosniff`, `X-Frame-Options: DENY`, `Referrer-Policy: no-referrer`, and `X-Robots-Tag: noindex, nofollow` — plus `Cache-Control: no-store` on `401` and `Cache-Control: private, no-store` on `200`, and ships defense-in-depth `web/public/robots.txt` with `Disallow: /`). Judge credentials are shared privately via Devpost testing instructions, never committed to git.
 
 ## Data and licence
 
