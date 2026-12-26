@@ -45,9 +45,9 @@ function mdInline(raw: string): string {
 }
 
 function fmtPp(pp: number): string {
+  if (!Number.isFinite(pp) || pp === 0) return "0 pp";
   if (pp > 0) return `+${pp} pp`;
-  if (pp < 0) return `−${Math.abs(pp)} pp`;
-  return "0 pp";
+  return `−${Math.abs(pp)} pp`;
 }
 
 function compareByCombinedThenMap(a: VetoPoolEntry, b: VetoPoolEntry): number {

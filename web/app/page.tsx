@@ -330,6 +330,7 @@ export default function Home() {
   }, [team, tm, activeMap, tab, mapName, ctx]);
 
   function selectTeam(nextId: string) {
+    if (nextId === teamId) return;
     wantZoneRef.current = null;
     wantReplayRef.current = false;
     setTeamId(nextId);
@@ -494,15 +495,15 @@ export default function Home() {
     if (tab === "tells") {
       const tellsList = filterTellsBySite(tm.tells.tells, tellSiteFilter).filter((tl) => Boolean(activeMap.zones[tl.zone]));
       const tipsByZone = new Map<number, string[]>();
-      for (const tl of tellsList) {
-        const lift = tellLiftPp(tl.k, tl.n, tl.base);
-        const liftTag = ` (${formatSignedPp(lift)} vs usual)`;
+      const tellEntries = tellsList.map((tl) => {
+        const liftTag = tl.n > 0 ? ` (${formatSignedPp(tellLiftPp(tl.k, tl.n, tl.base))} vs usual)` : "";
         const line = `${fillText(tl.text, team, mapName!, ctx)} (${tl.k}/${tl.n})${liftTag}`;
         if (!tipsByZone.has(tl.zone)) tipsByZone.set(tl.zone, []);
         tipsByZone.get(tl.zone)!.push(line);
-      }
+        return { tl, liftTag };
+      });
       const hasFocus = Boolean(focus && (focus.zones.length > 0 || focus.site != null));
-      const marks: Mark[] = tellsList.map((tl) => {
+      const marks: Mark[] = tellEntries.map(({ tl, liftTag }) => {
         const z = activeMap.zones[tl.zone];
         const st = activeMap.sites[tl.site];
         const matchesFocus = !hasFocus || (
@@ -512,8 +513,6 @@ export default function Home() {
               ? focus!.zones.includes(tl.zone)
               : focus!.site === tl.site
         );
-        const lift = tellLiftPp(tl.k, tl.n, tl.base);
-        const liftTag = ` (${formatSignedPp(lift)} vs usual)`;
         const zoneLines = tipsByZone.get(tl.zone) ?? [];
         const tip = zoneLines.length > 1
           ? `${z.name} (${zoneLines.length} tells)\n${zoneLines.join("\n")}`
@@ -680,10 +679,11 @@ export default function Home() {
     };
     const tabLabel = tabLabels[tab];
     const tName = teamName(teamRef, ctx);
+    const titleMap = mapName && teamRef.maps[mapName] ? mapName : null;
     document.title =
-      tab === "prep" || !mapName
+      tab === "prep" || !titleMap
         ? `${tName} · ${tabLabel} · TELLS`
-        : `${tName} on ${mapTitle(mapName)} · ${tabLabel} · TELLS`;
+        : `${tName} on ${mapTitle(titleMap)} · ${tabLabel} · TELLS`;
   }, [ready, teamRef, tab, mapName, ctx]);
 
   if (error) return <main className="empty">{error}</main>;
@@ -703,7 +703,7 @@ export default function Home() {
     .map((p, i) => ({ p, i }))
     .filter(({ p }) => p.category === utilCat && (agentFilter === "all" || p.agent === agentFilter));
 
-  const topOpponent = [...index.teams.filter((t) => t.c9gcOpponent)].sort((a, b) => byTotalRounds(b) - byTotalRounds(a))[0] ?? null;
+  const topOpponent = [...index.teams.filter((t) => !t.isC9 && t.c9gcOpponent)].sort((a, b) => byTotalRounds(b) - byTotalRounds(a))[0] ?? null;
   const catPlaceables = index.placeables
     .map((p, i) => ({ p, i }))
     .filter(({ p }) => p.category === utilCat);
@@ -745,10 +745,11 @@ export default function Home() {
   }
   const activeTabLabel = tabItems.find(([id]) => id === tab)?.[1] ?? tab;
   const activeSideLabel = effectiveSide === "both" ? "both sides" : effectiveSide === "attacker" ? "attack" : "defence";
+  const titleMap = mapName && teamRef.maps[mapName] ? mapName : null;
   const liveStatus =
     tab === "prep"
       ? `${teamName(teamRef, ctx)} · ${activeTabLabel}`
-      : `${teamName(teamRef, ctx)}${mapName ? ` on ${mapTitle(mapName)}` : ""} · ${activeTabLabel} · ${activeSideLabel}`;
+      : `${teamName(teamRef, ctx)}${titleMap ? ` on ${mapTitle(titleMap)}` : ""} · ${activeTabLabel} · ${activeSideLabel}`;
 
   return (
     <div className={tab === "prep" ? "app is-prep" : "app"}>
@@ -836,7 +837,7 @@ export default function Home() {
                   Cloud9
                 </button>
               )}
-              {topOpponent && topOpponent.id !== "3429" && (
+              {topOpponent && topOpponent.id !== "3429" && topOpponent.id !== "79" && (
                 <button
                   type="button"
                   className={teamId === topOpponent.id ? "quick-pill on" : "quick-pill"}

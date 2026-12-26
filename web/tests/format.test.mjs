@@ -112,4 +112,30 @@ describe("format helpers", () => {
     assert.equal(sideWord("attacker"), "Attack");
     assert.equal(sideWord("defender"), "Defence");
   });
+
+  it("skips C9 teams and wraps teamAliases labels past Z", () => {
+    const nonC9 = Array.from({ length: 28 }, (_, i) => ({
+      id: `t${i}`,
+      name: `Team ${i}`,
+      isC9: false,
+      games: 1,
+      rounds: 20,
+      maps: ["haven"],
+      players: 5,
+    }));
+    const teams = [
+      { id: "c9", name: "Cloud9", isC9: true, games: 10, rounds: 200, maps: ["haven"], players: 5 },
+      ...nonC9.slice(0, 13),
+      { id: "c9gc", name: "Cloud9 GC", isC9: true, games: 12, rounds: 240, maps: ["haven"], players: 5 },
+      ...nonC9.slice(13),
+    ];
+    const aliases = teamAliases({ ...indexFixture, teams });
+    assert.equal(aliases.has("c9"), false);
+    assert.equal(aliases.has("c9gc"), false);
+    assert.equal(aliases.size, 28);
+    assert.equal(aliases.get("t0"), "Opponent A");
+    assert.equal(aliases.get("t25"), "Opponent Z");
+    assert.equal(aliases.get("t26"), "Opponent AA");
+    assert.equal(aliases.get("t27"), "Opponent AB");
+  });
 });

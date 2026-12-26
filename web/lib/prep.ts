@@ -227,9 +227,9 @@ export function vetoTag(edge: EdgeResult | null | undefined): VetoTag {
 }
 
 export function fmtPp(pp: number): string {
+  if (!Number.isFinite(pp) || pp === 0) return "0 pp";
   if (pp > 0) return `+${pp} pp`;
-  if (pp < 0) return `−${Math.abs(pp)} pp`;
-  return "0 pp";
+  return `−${Math.abs(pp)} pp`;
 }
 
 export function sortMetric(d: TeamMap, key: SortKey, cmpMap?: TeamMap): number | null {

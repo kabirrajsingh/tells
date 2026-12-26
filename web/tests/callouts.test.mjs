@@ -143,4 +143,26 @@ describe("callout JSON integrity", () => {
       assert.deepEqual(hits, [], `${filename}: forbidden GRID keys found at ${hits.join(", ")}`);
     }
   });
+
+  it("defines 18 case-insensitively unique zone names per map", () => {
+    const callouts = loadCallouts();
+    assert.equal(callouts.length, EXPECTED_MAPS.length, `expected ${EXPECTED_MAPS.length} map callout files`);
+    for (const { filename, doc } of callouts) {
+      const seen = new Map();
+      const duplicates = [];
+      for (const [zoneId, label] of Object.entries(doc.zones)) {
+        const key = label.toLowerCase();
+        if (seen.has(key)) {
+          duplicates.push(`${label} (zones ${seen.get(key)} & ${zoneId})`);
+        } else {
+          seen.set(key, zoneId);
+        }
+      }
+      assert.equal(
+        new Set(Object.values(doc.zones).map((z) => z.toLowerCase())).size,
+        18,
+        `${filename}: duplicate zone names found: ${duplicates.join(", ")}`,
+      );
+    }
+  });
 });

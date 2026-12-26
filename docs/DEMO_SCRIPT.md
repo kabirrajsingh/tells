@@ -71,7 +71,7 @@ Target runtime: **2:45** (leaves a 15-second cushion under the 3:00 cap). Read a
   - `2:30–2:36`: Flash the Predictability Index scatter (`MapPIChart`) — highlight the +4.7 pp attack win-rate gap between Q1 least predictable and Q4 most predictable. Press `?` briefly for 1 second if you want a nod to keyboard shortcuts.
   - `2:36–2:45`: Cut to **`docs/img/qodana-ci.png`** with a subtle text overlay: `tells-c9.pages.dev · github.com/kabirrajsingh/tells (MIT) · Cloud9 × JetBrains 2026`.
 - **VO:**
-  > We turn the same lens back on Cloud9 with the Predictability Index — on attack, less predictable teams win 4.7 points more. Built with IntelliJ IDEA, Qodana at zero issues, 21 Python tests, and 128 web tests across 12 files — all green in CI. Links are below.
+  > We turn the same lens back on Cloud9 with the Predictability Index — on attack, less predictable teams win 4.7 points more. Built with IntelliJ IDEA, Qodana at zero issues, 21 Python tests, and 132 web tests across 12 files — all green in CI. Links are below.
 
 ---
 

@@ -9,6 +9,12 @@ function fmtSigned(n: number): string {
   return n < 0 ? `−${Math.abs(n)}` : String(n);
 }
 
+function fmtErrorCutPct(reductionPct: number): string {
+  const rounded = Math.round(reductionPct);
+  if (!Number.isFinite(rounded) || rounded === 0) return "0%";
+  return rounded > 0 ? `−${rounded}%` : `+${Math.abs(rounded)}%`;
+}
+
 function RayDiagram() {
   return (
     <svg viewBox="0 0 760 320" role="img" aria-label="Top-down view: a cast point, its aim ray reaching a wall at the anchor, and the trapwire spanning to the opposite wall">
@@ -81,7 +87,7 @@ function ValidationChart({ rows }: { rows: ValidationEntry[] }) {
             {/* median dot */}
             <circle cx={sx(r.medianErrM)} cy={y + 2} r="5.5" fill={barCol} stroke="#0d1117" strokeWidth="1.5" />
             <text x={760 - right + 10} y={y + 4} fill="#e8edf3" fontSize="11.5" fontWeight="600">
-              {r.medianErrM.toFixed(1)}m <tspan fill="#5fd3b8">({fmtSigned(-Math.round(r.reductionPct))}%)</tspan>
+              {r.medianErrM.toFixed(1)}m <tspan fill="#5fd3b8">({fmtErrorCutPct(r.reductionPct)})</tspan>
             </text>
             <text x={760 - right + 10} y={y + 16} fill="#8b99ab" fontSize="10">
               {Math.round(r.zoneMatchPct)}% zone match

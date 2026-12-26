@@ -786,6 +786,16 @@ async function main() {
         if (!ok) {
           issues.push("utility panel did not settle");
         }
+        const pageTitle = await cdp.eval(`document.title`);
+        if (
+          typeof pageTitle !== "string" ||
+          !pageTitle.startsWith(defaultTeamAlias) ||
+          !pageTitle.includes("TELLS")
+        ) {
+          issues.push(
+            `unexpected View 1 document.title: ${JSON.stringify(privacy.redact(String(pageTitle ?? "")))}`,
+          );
+        }
         const clicked = await cdp.eval(`
           (() => {
             window.__lastClipboardText = null;
@@ -1025,26 +1035,49 @@ async function main() {
       "/method?demo=1",
       `Boolean(document.querySelector("h1") && /geometric plausibility summary/i.test(document.body.textContent ?? ""))`,
       async () => {
-        const ok = await cdp.eval(
-          `/geometric plausibility summary/i.test(document.body.textContent ?? "") && Boolean(document.querySelector("a[href='/?demo=1']"))`,
-        );
-        return ok ? null : "missing Geometric Plausibility Summary or ?demo=1 back link";
+        const res = await cdp.eval(`({
+          hasSummary: /geometric plausibility summary/i.test(document.body.textContent ?? ""),
+          hasBackLink: Boolean(document.querySelector("a[href='/?demo=1']")),
+          title: document.title,
+        })`);
+        const issues = [];
+        if (!res.hasSummary || !res.hasBackLink) {
+          issues.push("missing Geometric Plausibility Summary or ?demo=1 back link");
+        }
+        if (res.title !== "How TELLS works · TELLS") {
+          issues.push(
+            `unexpected /method document.title: ${JSON.stringify(privacy.redact(res.title))}`,
+          );
+        }
+        return issues.length ? issues.join("; ") : null;
       },
     );
 
     await runViewCheck(
       "View 10/10: Label page",
       "/label?demo=1",
-      `Boolean(document.querySelector("canvas") && document.querySelector("canvas").width > 0)`,
+      `Boolean(document.querySelector(".label-row input") && document.querySelector("canvas") && document.querySelector("canvas").width > 0)`,
       async () => {
-        const ok = await cdp.eval(`
+        const res = await cdp.eval(`
           (() => {
             const h1 = document.querySelector("h1")?.textContent ?? "";
             const cv = document.querySelector("canvas");
-            return /callout labeller/i.test(h1) && Boolean(cv && cv.width > 0 && cv.height > 0);
+            return {
+              ok: /callout labeller/i.test(h1) && Boolean(cv && cv.width > 0 && cv.height > 0),
+              title: document.title,
+            };
           })()
         `);
-        return ok ? null : "missing Callout Labeller heading or rendered canvas";
+        const issues = [];
+        if (!res.ok) {
+          issues.push("missing Callout Labeller heading or rendered canvas");
+        }
+        if (!/^Callout Labeller · .+ · TELLS$/.test(res.title)) {
+          issues.push(
+            `unexpected /label document.title: ${JSON.stringify(privacy.redact(res.title))}`,
+          );
+        }
+        return issues.length ? issues.join("; ") : null;
       },
     );
 
@@ -1885,12 +1918,14 @@ async function main() {
           issues.push("Cloud9 GC .quick-pill button not found");
         } else {
           gcSwitched = await waitFor(
-            `location.search.includes("team=3429") && /self-scout/i.test(document.querySelector("#tab-predict")?.textContent ?? "") && Boolean(document.querySelector(".badge.c9")) && document.title.startsWith("Cloud9 GC")`,
+            `location.search.includes("team=3429") && document.querySelector("#panel-utility .evidence strong")?.textContent?.trim() === "Cloud9 GC" && document.querySelector(".quick-pill.on")?.textContent?.trim() === "Cloud9 GC" && /self-scout/i.test(document.querySelector("#tab-predict")?.textContent ?? "") && Boolean(document.querySelector(".badge.c9")) && /^Cloud9 GC (?:on |· )/.test(document.title)`,
             5000,
           );
           if (!gcSwitched) {
             const state = await cdp.eval(`({
               search: location.search,
+              evidenceStrong: document.querySelector("#panel-utility .evidence strong")?.textContent?.trim() ?? "",
+              activePill: document.querySelector(".quick-pill.on")?.textContent?.trim() ?? "",
               tabPredict: document.querySelector("#tab-predict")?.textContent?.trim() ?? "",
               hasC9Badge: Boolean(document.querySelector(".badge.c9")),
               title: document.title,
@@ -1916,12 +1951,14 @@ async function main() {
           issues.push("Cloud9 .quick-pill button not found");
         } else {
           c9Switched = await waitFor(
-            `location.search.includes("team=79") && Boolean(document.querySelector(".badge.c9")) && /100%.*1 Hz/i.test(document.querySelector(".badge.warn")?.textContent ?? "") && document.title.startsWith("Cloud9 ")`,
+            `location.search.includes("team=79") && document.querySelector("#panel-utility .evidence strong")?.textContent?.trim() === "Cloud9" && document.querySelector(".quick-pill.on")?.textContent?.trim() === "Cloud9" && Boolean(document.querySelector(".badge.c9")) && /100%.*1 Hz/i.test(document.querySelector(".badge.warn")?.textContent ?? "") && /^Cloud9 (?:on |· )/.test(document.title)`,
             5000,
           );
           if (!c9Switched) {
             const state = await cdp.eval(`({
               search: location.search,
+              evidenceStrong: document.querySelector("#panel-utility .evidence strong")?.textContent?.trim() ?? "",
+              activePill: document.querySelector(".quick-pill.on")?.textContent?.trim() ?? "",
               hasC9Badge: Boolean(document.querySelector(".badge.c9")),
               warnBadge: document.querySelector(".badge.warn")?.textContent?.trim() ?? "",
               title: document.title,
@@ -1932,10 +1969,95 @@ async function main() {
           for (const iss of c9Issues) issues.push(`Cloud9 (1 Hz): ${iss}`);
         }
 
-        if (issues.length || !gcSwitched || !c9Switched) {
+        // Step 3: return to Top Opponent
+        const topClicked = await cdp.eval(`
+          (() => {
+            const btn = [...document.querySelectorAll(".quick-pill")].find((b) =>
+              /^Top Opponent$/.test((b.textContent ?? "").trim()),
+            );
+            if (!btn) return false;
+            btn.click();
+            return true;
+          })()
+        `);
+        let topReturned = false;
+        if (!topClicked) {
+          issues.push("Top Opponent .quick-pill button not found");
+        } else {
+          topReturned = await waitFor(
+            `!location.search.includes("team=79") && !location.search.includes("team=3429") && document.querySelector("#panel-utility .evidence strong")?.textContent?.trim() === ${JSON.stringify(defaultTeamAlias)} && document.querySelector(".quick-pill.on")?.textContent?.trim() === "Top Opponent" && !document.querySelector(".badge.c9") && document.title.startsWith(${JSON.stringify(defaultTeamAlias)})`,
+            5000,
+          );
+          if (!topReturned) {
+            const state = await cdp.eval(`({
+              search: location.search,
+              evidenceStrong: document.querySelector("#panel-utility .evidence strong")?.textContent?.trim() ?? "",
+              activePill: document.querySelector(".quick-pill.on")?.textContent?.trim() ?? "",
+              hasC9Badge: Boolean(document.querySelector(".badge.c9")),
+              title: document.title,
+            })`);
+            issues.push(`Top Opponent return timed out: ${privacy.redact(JSON.stringify(state))}`);
+          }
+          const topIssues = await checkBucketAndPrivacy(label + " (Top Opponent return)", true);
+          for (const iss of topIssues) issues.push(`Top Opponent return: ${iss}`);
+        }
+
+        // Step 4: same-pill click preserves Match Prep ?veto=auto
+        let prepPreserved = false;
+        const prepLoaded = await navigateAndWait(
+          "/?demo=1&tab=prep&veto=auto",
+          `Boolean(document.querySelector("#panel-prep .veto-board .veto-map-btn")) && Boolean(document.querySelector(".quick-pill.on"))`,
+        );
+        if (!prepLoaded) {
+          issues.push("could not load /?demo=1&tab=prep&veto=auto for same-pill check");
+        } else {
+          const prepBefore = await cdp.eval(`({
+            search: location.search,
+            filledSlots: document.querySelectorAll("#panel-prep .veto-slot .veto-map-btn").length,
+            activePill: document.querySelector(".quick-pill.on")?.textContent?.trim() ?? "",
+          })`);
+          if (!prepBefore.search.includes("veto=auto")) {
+            issues.push(`Match Prep did not keep veto=auto before same-pill click: ${JSON.stringify(prepBefore)}`);
+          } else if (prepBefore.filledSlots === 0) {
+            issues.push(`Match Prep had 0 filled veto slots before same-pill click: ${JSON.stringify(prepBefore)}`);
+          } else {
+            const samePillClicked = await cdp.eval(`
+              (() => {
+                const btn = document.querySelector(".quick-pill.on");
+                if (!btn || !/^Top Opponent$/.test((btn.textContent ?? "").trim())) return false;
+                btn.click();
+                return true;
+              })()
+            `);
+            if (!samePillClicked) {
+              issues.push(`active .quick-pill.on was not Top Opponent on Match Prep: ${JSON.stringify(prepBefore.activePill)}`);
+            } else {
+              await sleep(200);
+              const prepAfter = await cdp.eval(`({
+                search: location.search,
+                filledSlots: document.querySelectorAll("#panel-prep .veto-slot .veto-map-btn").length,
+                activePill: document.querySelector(".quick-pill.on")?.textContent?.trim() ?? "",
+              })`);
+              if (!prepAfter.search.includes("veto=auto") || prepAfter.filledSlots === 0) {
+                issues.push(
+                  `same-pill click did not preserve Match Prep veto=auto: before=${JSON.stringify(prepBefore)} after=${JSON.stringify(prepAfter)}`,
+                );
+              } else {
+                prepPreserved = true;
+              }
+            }
+          }
+          const prepIssues = await checkBucketAndPrivacy(label + " (same-pill prep veto=auto)", true);
+          for (const iss of prepIssues) issues.push(`Same-pill veto=auto: ${iss}`);
+        }
+
+        if (issues.length || !gcSwitched || !c9Switched || !topReturned || !prepPreserved) {
           fail(label, issues.join("; "));
         } else {
-          pass(label, "Cloud9 GC & Cloud9 (100% 1 Hz badge) switched, titles & badges verified, 0 leaks");
+          pass(
+            label,
+            "Cloud9 GC & Cloud9 (100% 1 Hz badge) switched, Top Opponent return verified, same-pill click preserved ?tab=prep&veto=auto, titles & badges verified, 0 leaks",
+          );
         }
       }
     }

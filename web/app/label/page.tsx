@@ -52,7 +52,7 @@ export default function LabelPage() {
 
   useEffect(() => {
     document.title = `Callout Labeller · ${mapTitle(mapName)} · TELLS`;
-  }, [mapName]);
+  }, [mapName, activeMap]);
 
   useEffect(() => {
     setDemo(new URLSearchParams(window.location.search).get("demo") === "1");

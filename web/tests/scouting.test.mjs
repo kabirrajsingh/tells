@@ -301,6 +301,12 @@ describe("formatSignedPp", () => {
     assert.equal(formatSignedPp(Number.POSITIVE_INFINITY), "0 pp");
     assert.equal(formatSignedPp(Number.NEGATIVE_INFINITY), "0 pp");
   });
+
+  it("formats tellLiftPp -0 and NaN results as 0 pp", () => {
+    assert.equal(Object.is(tellLiftPp(1, 2, 0.5001), -0), true);
+    assert.equal(formatSignedPp(tellLiftPp(1, 2, 0.5001)), "0 pp");
+    assert.equal(formatSignedPp(tellLiftPp(5, 10, Number.NaN)), "0 pp");
+  });
 });
 
 describe("tellLiftPp", () => {

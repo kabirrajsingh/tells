@@ -190,6 +190,13 @@ describe("prep helpers", () => {
     assert.equal(edgePp(opponentTeam.maps.ascent, makeMap({ rounds: 0, wins: 0 })), null);
   });
 
+  it("formats -0 and non-finite pp values safely as 0 pp", () => {
+    assert.equal(fmtPp(-0), "0 pp");
+    assert.equal(fmtPp(Number.NaN), "0 pp");
+    assert.equal(fmtPp(Number.POSITIVE_INFINITY), "0 pp");
+    assert.equal(fmtPp(Number.NEGATIVE_INFINITY), "0 pp");
+  });
+
   it("computes head-to-head summary ignoring low-sample (<15 rd) maps", () => {
     const maps = Object.entries(opponentTeam.maps);
     const summary = computeH2HSummary(maps, c9gcTeam);
