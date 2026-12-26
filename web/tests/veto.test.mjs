@@ -389,4 +389,30 @@ describe("veto planner helpers", () => {
     assert.equal(cleanLines[0], "## BO3 Veto Plan (Cloud9 GC vs Opponent A)");
     assert.equal(cleanLines.some((line) => line.includes("\\")), false);
   });
+
+  it("escapes tilde metacharacters and omits leading space when actor name is blank in formatVetoMarkdown", () => {
+    const scoutMaps = {
+      haven: makeMap({ rounds: 40, wins: 20, atkRounds: 20, atkWins: 14, defRounds: 20, defWins: 6 }),
+      ascent: makeMap({ rounds: 40, wins: 20, atkRounds: 20, atkWins: 10, defRounds: 20, defWins: 10 }),
+      sunset: makeMap({ rounds: 40, wins: 20, atkRounds: 20, atkWins: 8, defRounds: 20, defWins: 12 }),
+    };
+    const cmpMaps = {
+      haven: makeMap({ rounds: 40, wins: 24, atkRounds: 20, atkWins: 12, defRounds: 20, defWins: 12 }),
+      ascent: makeMap({ rounds: 40, wins: 16, atkRounds: 20, atkWins: 6, defRounds: 20, defWins: 10 }),
+      sunset: makeMap({ rounds: 40, wins: 20, atkRounds: 20, atkWins: 10, defRounds: 20, defWins: 10 }),
+    };
+    const pool = buildVetoPool(Object.entries(scoutMaps), makeTeam("cmp", "cmp", true, cmpMaps));
+    const steps = resolveVetoSteps(pool, ["haven", "ascent"], scoutMaps, cmpMaps);
+
+    const tildeLines = formatVetoMarkdown(steps, "Team~One", "~~Opp~~");
+    assert.equal(tildeLines[0], "## BO3 Veto Plan (Team\\~One vs \\~\\~Opp\\~\\~)");
+    assert.ok(tildeLines[2].startsWith("1. **Team\\~One Pick 1:** Haven (+10 pp) — \\~\\~Opp\\~\\~ starts ATK ("));
+    assert.ok(tildeLines[3].startsWith("2. **\\~\\~Opp\\~\\~ Pick 1:** Ascent (−10 pp) — Team\\~One starts DEF ("));
+
+    const blankActorLines = formatVetoMarkdown(steps, "   \t  ", "");
+    assert.ok(blankActorLines[2].startsWith("1. **Pick 1:** Haven (+10 pp)"));
+    assert.ok(blankActorLines[3].startsWith("2. **Pick 1:** Ascent (−10 pp)"));
+    assert.ok(blankActorLines[4].startsWith("3. **Decider:** Sunset (0 pp)"));
+    assert.equal(blankActorLines.some((line) => line.includes(". ** ")), false);
+  });
 });

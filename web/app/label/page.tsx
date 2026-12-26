@@ -418,13 +418,21 @@ export default function LabelPage() {
       sites: trimmedSites,
       zones: trimmedZones,
     };
-    const blob = new Blob([JSON.stringify(payload, null, 2)], { type: "application/json" });
-    const url = URL.createObjectURL(blob);
-    const a = document.createElement("a");
-    a.href = url;
-    a.download = `${activeMap.map}.json`;
-    a.click();
-    window.setTimeout(() => URL.revokeObjectURL(url), 1000);
+    let a: HTMLAnchorElement | null = null;
+    try {
+      const json = JSON.stringify(payload, null, 2);
+      a = document.createElement("a");
+      a.download = `${activeMap.map}.json`;
+      a.href = `data:application/json;charset=utf-8,${encodeURIComponent(json)}`;
+      document.body.appendChild(a);
+      a.click();
+      setStatus(`Exported ${activeMap.map}.json.`);
+    } catch {
+      setStatus(null);
+      setError(`Could not export ${activeMap.map}.json.`);
+    } finally {
+      a?.remove();
+    }
   }
 
   return (

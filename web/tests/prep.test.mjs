@@ -1053,7 +1053,79 @@ describe("prep helpers", () => {
       { demo: true, aliases },
       null,
     );
-    assert.ok(missingMd.includes("1 maps scouted · 30 rounds analysed"));
+    assert.ok(missingMd.includes("1 map scouted · 30 rounds analysed"));
     assert.equal(missingMd.includes("overall round win rate"), false);
+  });
+
+  it("escapes inline Markdown/HTML metacharacters, tilde, backslash, and pipe in compareTeam header cell without double-escaping", () => {
+    const scout = {
+      ...opponentTeam,
+      maps: {
+        ascent: opponentTeam.maps.ascent,
+        haven: opponentTeam.maps.haven,
+      },
+    };
+    const cmp = {
+      ...c9gcTeam,
+      name: "C9 *a*_`b`[c]<d>~e\\f|g",
+      isC9: true,
+      maps: {
+        ascent: c9gcTeam.maps.ascent,
+        haven: c9gcTeam.maps.haven,
+      },
+    };
+    const md = buildPrepMarkdown(
+      scout,
+      Object.entries(scout.maps),
+      { demo: false, aliases: new Map() },
+      cmp,
+    );
+
+    const expectedCell = "C9 \\*a\\*\\_\\`b\\`\\[c\\]\\<d\\>\\~e\\\\f\\|g";
+    const expectedInline = "C9 \\*a\\*\\_\\`b\\`\\[c\\]\\<d\\>\\~e\\\\f|g";
+    assert.ok(md.includes(`# Match Prep Dossier: Alpha Esports vs ${expectedInline}`));
+    const tableBlock = md.split("## Map Pool\n\n")[1].split("\n\n## Top Evidenced Cards")[0];
+    const tableLines = tableBlock.split("\n");
+    assert.equal(tableLines.length, 4);
+    assert.equal(
+      tableLines[0],
+      `| Map | Sample | ATK WR | DEF WR | ATK PI | DEF PI | ${expectedCell} Δ |`,
+    );
+    assert.equal((tableLines[0].match(/(?<!\\)(?:\\\\)*\|/g) ?? []).length, 8);
+  });
+
+  it("uses singular map grammar for 1 map scouted and across 1 map", () => {
+    const singleMapScout = {
+      ...opponentTeam,
+      lowRateShare: 0,
+      maps: {
+        ascent: makeMap({ rounds: 20, wins: 12 }),
+      },
+    };
+    const singleMd = buildPrepMarkdown(
+      singleMapScout,
+      Object.entries(singleMapScout.maps),
+      { demo: true, aliases },
+      null,
+    );
+    assert.ok(singleMd.includes("1 map scouted · 20 rounds analysed · 60% overall round win rate (12/20)"));
+    assert.equal(singleMd.includes("1 maps scouted"), false);
+
+    const oneWinMapScout = {
+      ...opponentTeam,
+      lowRateShare: 0,
+      maps: {
+        ascent: makeMap({ rounds: 20, wins: 12 }),
+        split: makeMap({ rounds: 18, wins: undefined }),
+      },
+    };
+    const oneWinMd = buildPrepMarkdown(
+      oneWinMapScout,
+      Object.entries(oneWinMapScout.maps),
+      { demo: true, aliases },
+      null,
+    );
+    assert.ok(oneWinMd.includes("2 maps scouted · 38 rounds analysed · 60% overall round win rate (12/20) across 1 map"));
+    assert.equal(oneWinMd.includes("across 1 maps"), false);
   });
 });

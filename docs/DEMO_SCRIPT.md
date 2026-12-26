@@ -1,6 +1,6 @@
 # TELLS — 2:45 Demo Video Cue Sheet (v4 Re-record)
 
-> **Status note:** The current YouTube upload **`https://youtu.be/XMIl3wAKX8c`** (2:37 v3) is currently **Unlisted** and predates the BO3 Veto Simulator, `H2HEdgeChart`, `Kill timing`, 5/5 tab brief export parity (`Copy utility brief`, `Copy Op brief`, `Copy IGL callouts`, `Copy PI brief`), tactical map PNG export, formula-safe CSV export, and keyboard shortcuts. Use this cue sheet if re-recording v4 before **12 Jan 2027 11:00 PT** — and remember to flip the final submission video to **Public**.
+> **Status note:** The current YouTube upload **`https://youtu.be/XMIl3wAKX8c`** (2:37 v3) is currently **Unlisted** and predates the BO3 Veto Simulator, `H2HEdgeChart`, `Kill timing`, 5/5 tab brief export parity (`Copy utility brief`, `Copy Op brief`, `Copy IGL callouts`, `Copy PI brief`), tactical map PNG export, replay `Save frame PNG` & `C`/`P`/`R` shortcuts, formula-safe CSV export, and keyboard shortcuts. Use this cue sheet if re-recording v4 before **12 Jan 2027 11:00 PT** — and remember to flip the final submission video to **Public**.
 
 Target runtime: **2:45** (leaves a 15-second cushion under the 3:00 cap). Read at a calm, conversational pace (~145 wpm). Every view uses **`?demo=1`** so zero non-Cloud9 team or player names appear on screen.
 
@@ -52,7 +52,7 @@ Target runtime: **2:45** (leaves a 15-second cushion under the 3:00 cap). Read a
 - **Screen action:**
   - `1:38–1:46`: Show the early-cue list ranked by 90% Wilson lower bound, base-rate lift (`+pp vs usual`), and the future-match backtest chip. Toggle a target-site filter (`A / B / C`) once so arrows sync.
   - `1:46–1:51`: Click **`Copy IGL callouts`** so the button flips to **`Copied!`**.
-  - `1:51–2:05`: Click **`Watch 2D demo replay`**, let the synthetic execute play ~10 seconds (scrub once with the arrow key), then press `Escape` to close.
+  - `1:51–2:05`: Click **`Watch 2D demo replay`**, let the synthetic execute play ~10 seconds (use `C` cue / `P` plant / `R` restart or arrow keys to scrub, and optionally click **`Save frame PNG`**), then press `Escape` to close.
 - **VO:**
   > Tells surfaces early cast cues that predict the plant site, ranked conservatively by Wilson lower bound and checked against future matches. Filter by site, hit Copy IGL callouts for a Slack or Discord paste, or click straight into a replay. Public demo mode plays a 100-percent synthetic execute — real event-based clips stay behind the judge login.
 
@@ -71,7 +71,7 @@ Target runtime: **2:45** (leaves a 15-second cushion under the 3:00 cap). Read a
   - `2:30–2:36`: Flash the Predictability Index scatter (`MapPIChart`) — highlight the +4.7 pp attack win-rate gap between Q1 least predictable and Q4 most predictable. Press `?` briefly for 1 second if you want a nod to keyboard shortcuts.
   - `2:36–2:45`: Cut to **`docs/img/qodana-ci.png`** with a subtle text overlay: `tells-c9.pages.dev · github.com/kabirrajsingh/tells (MIT) · Cloud9 × JetBrains 2026`.
 - **VO:**
-  > We turn the same lens back on Cloud9 with the Predictability Index — on attack, less predictable teams win 4.7 points more. Built with IntelliJ IDEA, Qodana at zero issues, 21 Python tests, and 122 web tests across 12 files — all green in CI. Links are below.
+  > We turn the same lens back on Cloud9 with the Predictability Index — on attack, less predictable teams win 4.7 points more. Built with IntelliJ IDEA, Qodana at zero issues, 21 Python tests, and 126 web tests across 12 files — all green in CI. Links are below.
 
 ---
 

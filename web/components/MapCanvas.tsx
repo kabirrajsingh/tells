@@ -76,7 +76,7 @@ export default function MapCanvas({
       exportTimerRef.current = null;
     }
     setExportState("idle");
-  }, [exportMeta?.filename, exportMeta?.subtitle]);
+  }, [exportMeta?.filename, exportMeta?.title, exportMeta?.subtitle]);
 
   useEffect(() => {
     setZoom(1);
@@ -425,7 +425,10 @@ export default function MapCanvas({
     const cv = canvasRef.current;
     if (!cv || !exportMeta || cw <= 0 || ch <= 0) {
       setExportState("error");
-      exportTimerRef.current = setTimeout(() => setExportState("idle"), 2000);
+      exportTimerRef.current = setTimeout(() => {
+        exportTimerRef.current = null;
+        setExportState("idle");
+      }, 2000);
       return;
     }
     let a: HTMLAnchorElement | null = null;
@@ -434,8 +437,10 @@ export default function MapCanvas({
       const banner = composeExportBanner(exportMeta.title, exportMeta.subtitle);
       const out = document.createElement("canvas");
       const barPx = Math.round(banner.barHeight * scale);
+      const footerH = heatLayer && heat ? 28 : 0;
+      const footerPx = Math.round(footerH * scale);
       out.width = cv.width;
-      out.height = cv.height + barPx;
+      out.height = cv.height + barPx + footerPx;
       const ctx = out.getContext("2d");
       if (!ctx) throw new Error("2D context unavailable");
       ctx.fillStyle = "#0d1117";
@@ -459,37 +464,32 @@ export default function MapCanvas({
       ctx.fillText("TELLS", cw - 12, 26);
       ctx.setTransform(1, 0, 0, 1, 0, 0);
       ctx.drawImage(cv, 0, barPx);
-      if (heatLayer && heat && cw >= 220) {
+      if (footerH > 0 && heat) {
         const [r, g, b] = heat.color;
         ctx.save();
         ctx.setTransform(scale, 0, 0, scale, 0, 0);
+        const fy = banner.barHeight + ch;
+        ctx.fillStyle = "#0d1117";
+        ctx.fillRect(0, fy, cw, footerH);
+        ctx.fillStyle = "#1e2733";
+        ctx.fillRect(0, fy, cw, Math.max(1, 1 / scale));
         ctx.font = "500 9.5px system-ui, -apple-system, sans-serif";
-        const pad = 8;
         const gap = 6;
         const gw = 44;
         const gh = 6;
-        const lh = 20;
         const lowLabel = "Low";
-        const highLabel = "High density";
+        const highLabel = cw < 200 ? "High" : "High density";
         const lowW = ctx.measureText(lowLabel).width;
         const highW = ctx.measureText(highLabel).width;
-        const lw = Math.ceil(pad * 2 + lowW + gap + gw + gap + highW);
-        const lx = cw - lw - 10;
-        const ly = banner.barHeight + ch - 30;
-        ctx.fillStyle = "rgba(13,17,23,0.88)";
-        ctx.strokeStyle = "#2a3544";
-        ctx.lineWidth = 1;
-        ctx.beginPath();
-        ctx.roundRect(lx, ly, lw, lh, 6);
-        ctx.fill();
-        ctx.stroke();
+        const totalW = lowW + gap + gw + gap + highW;
+        const startX = Math.max(8, (cw - totalW) / 2);
+        const midY = fy + footerH / 2;
         ctx.fillStyle = "#9aa6b6";
         ctx.textAlign = "left";
         ctx.textBaseline = "middle";
-        const midY = ly + lh / 2;
-        ctx.fillText(lowLabel, lx + pad, midY);
-        const gx = lx + pad + lowW + gap;
-        const gy = ly + (lh - gh) / 2;
+        ctx.fillText(lowLabel, startX, midY);
+        const gx = startX + lowW + gap;
+        const gy = midY - gh / 2;
         const grad = ctx.createLinearGradient(gx, 0, gx + gw, 0);
         grad.addColorStop(0, `rgba(${r},${g},${b},0.14)`);
         grad.addColorStop(1, `rgba(${r},${g},${b},0.92)`);
@@ -512,7 +512,10 @@ export default function MapCanvas({
     } finally {
       a?.remove();
     }
-    exportTimerRef.current = setTimeout(() => setExportState("idle"), 2000);
+    exportTimerRef.current = setTimeout(() => {
+      exportTimerRef.current = null;
+      setExportState("idle");
+    }, 2000);
   }
 
   zoomRef.current = zoom;

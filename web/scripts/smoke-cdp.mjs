@@ -127,15 +127,14 @@ function startStaticServer(rootDir) {
         if (fs.existsSync(dirIndex)) filePath = dirIndex;
         else if (fs.existsSync(htmlFile)) filePath = htmlFile;
       }
+      if (!fs.existsSync(filePath) || !fs.statSync(filePath).isFile()) {
+        res.writeHead(404, { "Content-Type": "text/plain; charset=utf-8" });
+        res.end("Not Found");
+        return;
+      }
     } catch {
       res.writeHead(500, { "Content-Type": "text/plain; charset=utf-8" });
       res.end("Internal Server Error");
-      return;
-    }
-
-    if (!fs.existsSync(filePath) || !fs.statSync(filePath).isFile()) {
-      res.writeHead(404, { "Content-Type": "text/plain; charset=utf-8" });
-      res.end("Not Found");
       return;
     }
 
@@ -501,6 +500,8 @@ async function main() {
   const exportSlug = (raw) =>
     String(raw ?? "")
       .toLowerCase()
+      .normalize("NFKD")
+      .replace(/[\u0300-\u036f]/g, "")
       .replace(/[^a-z0-9]+/g, "-")
       .replace(/^-+|-+$/g, "") || "tells";
   const alphaLabel = (i) => {
@@ -1154,6 +1155,103 @@ async function main() {
                 })()
               `).catch(() => {});
             }
+
+            // Exercise C (cue jump), P (plant jump), and R (restart) replay keyboard shortcuts
+            await cdp.send("Input.dispatchKeyEvent", {
+              type: "rawKeyDown",
+              key: "c",
+              code: "KeyC",
+              windowsVirtualKeyCode: 67,
+              nativeVirtualKeyCode: 67,
+            });
+            await cdp.send("Input.dispatchKeyEvent", {
+              type: "keyUp",
+              key: "c",
+              code: "KeyC",
+              windowsVirtualKeyCode: 67,
+              nativeVirtualKeyCode: 67,
+            });
+            const cueReadoutOk = await waitFor(
+              `(() => {
+                const dlg = document.querySelector("[role='dialog']");
+                const txt = dlg?.querySelector(".t-readout")?.textContent?.trim() ?? "";
+                const playPaused = dlg && [...dlg.querySelectorAll("button")].some((b) => /^Play$/i.test((b.textContent ?? "").trim()));
+                return Boolean(playPaused && txt && txt !== "Buy");
+              })()`,
+              3000,
+            );
+            const cueReadout = cueReadoutOk
+              ? await cdp.eval(`
+                  (() => {
+                    const dlg = document.querySelector("[role='dialog']");
+                    const txt = dlg?.querySelector(".t-readout")?.textContent?.trim() ?? "";
+                    return { text: txt, num: Number.parseFloat(txt) };
+                  })()
+                `)
+              : { text: "", num: NaN };
+
+            await cdp.send("Input.dispatchKeyEvent", {
+              type: "rawKeyDown",
+              key: "p",
+              code: "KeyP",
+              windowsVirtualKeyCode: 80,
+              nativeVirtualKeyCode: 80,
+            });
+            await cdp.send("Input.dispatchKeyEvent", {
+              type: "keyUp",
+              key: "p",
+              code: "KeyP",
+              windowsVirtualKeyCode: 80,
+              nativeVirtualKeyCode: 80,
+            });
+            const plantReadoutOk =
+              cueReadoutOk && Number.isFinite(cueReadout.num)
+                ? await waitFor(
+                    `(() => {
+                      const dlg = document.querySelector("[role='dialog']");
+                      const txt = dlg?.querySelector(".t-readout")?.textContent?.trim() ?? "";
+                      const val = Number.parseFloat(txt);
+                      return Number.isFinite(val) && val > ${cueReadout.num};
+                    })()`,
+                    3000,
+                  )
+                : false;
+
+            await cdp.send("Input.dispatchKeyEvent", {
+              type: "rawKeyDown",
+              key: "r",
+              code: "KeyR",
+              windowsVirtualKeyCode: 82,
+              nativeVirtualKeyCode: 82,
+            });
+            await cdp.send("Input.dispatchKeyEvent", {
+              type: "keyUp",
+              key: "r",
+              code: "KeyR",
+              windowsVirtualKeyCode: 82,
+              nativeVirtualKeyCode: 82,
+            });
+            const restartOk = await waitFor(
+              `(() => {
+                const dlg = document.querySelector("[role='dialog']");
+                const raw = dlg?.querySelector("input[type='range']")?.value ?? "";
+                const val = raw === "" ? NaN : Number(raw);
+                return Number.isFinite(val) && val < 5;
+              })()`,
+              3000,
+            );
+            const restartState = restartOk
+              ? null
+              : await cdp.eval(`
+                  (() => {
+                    const dlg = document.querySelector("[role='dialog']");
+                    return {
+                      readout: dlg?.querySelector(".t-readout")?.textContent?.trim() ?? "",
+                      value: dlg?.querySelector("input[type='range']")?.value ?? "",
+                    };
+                  })()
+                `);
+
             await cdp.send("Input.dispatchKeyEvent", {
               type: "rawKeyDown",
               key: "Escape",
@@ -1199,10 +1297,18 @@ async function main() {
                 );
               }
             }
+            if (!cueReadoutOk) {
+              issues.push("replay shortcut 'c' did not pause and jump past Buy phase");
+            } else if (!plantReadoutOk) {
+              issues.push(`replay shortcut 'p' did not advance readout past cue (${JSON.stringify(cueReadout.text)})`);
+            }
+            if (!restartOk) {
+              issues.push(`replay shortcut 'r' did not reset scrubber below 5s (${JSON.stringify(restartState)})`);
+            }
             if (!closed) issues.push("Escape did not close replay dialog");
             if (overflowAfter !== "") issues.push(`body overflow did not restore after Escape (${JSON.stringify(overflowAfter)})`);
             if (issues.length) fail(label, issues.join("; "));
-            else pass(label, `opened, locked overflow, rendered canvas/controls, saved ${replayFrameRes.download} (${replayFrameRes.hrefLength} chars PNG data URL, 0 leaks), Escape closed & restored`);
+            else pass(label, `opened, locked overflow, rendered canvas/controls, saved ${replayFrameRes.download} (${replayFrameRes.hrefLength} chars PNG data URL, 0 leaks), C/P/R shortcuts verified, Escape closed & restored`);
           }
         }
       }

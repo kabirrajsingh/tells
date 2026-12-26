@@ -64,14 +64,18 @@ const sideWord = (s: Side) => (s === "attacker" ? "Attack" : "Defence");
 const pct = (k: number, n: number) => (n ? `${Math.round((100 * k) / n)}%` : "–");
 
 function mdCell(raw: string): string {
-  return String(raw ?? "").replace(/[\r\n]+/g, " ").replaceAll("\\", "\\\\").replaceAll("|", "\\|").trim();
+  return String(raw ?? "")
+    .replace(/[\r\n]+/g, " ")
+    .replaceAll("\\", "\\\\")
+    .replace(/([*_`\[\]<>~|])/g, "\\$1")
+    .trim();
 }
 
 function mdInline(raw: string): string {
   return String(raw ?? "")
     .replace(/[\r\n]+/g, " ")
     .replaceAll("\\", "\\\\")
-    .replace(/([*_`\[\]<>])/g, "\\$1")
+    .replace(/([*_`\[\]<>~])/g, "\\$1")
     .trim();
 }
 
@@ -329,7 +333,7 @@ export function buildPrepMarkdown(
   const lines: string[] = [
     `# Match Prep Dossier: ${scoutInline}${compareTeam ? ` vs ${compareInline}` : ""}`,
     "",
-    `${maps.length} maps scouted · ${totalRounds} rounds analysed${wrRounds > 0 ? ` · ${pct(wrWins, wrRounds)} overall round win rate (${wrWins}/${wrRounds})${winMaps.length < maps.length ? ` across ${winMaps.length} maps` : ""}` : ""}${team.lowRateShare > 0 ? ` · ${Math.round(team.lowRateShare * 100)}% 1 Hz data` : ""}`,
+    `${maps.length} ${maps.length === 1 ? "map" : "maps"} scouted · ${totalRounds} rounds analysed${wrRounds > 0 ? ` · ${pct(wrWins, wrRounds)} overall round win rate (${wrWins}/${wrRounds})${winMaps.length < maps.length ? ` across ${winMaps.length} ${winMaps.length === 1 ? "map" : "maps"}` : ""}` : ""}${team.lowRateShare > 0 ? ` · ${Math.round(team.lowRateShare * 100)}% 1 Hz data` : ""}`,
     "",
   ];
   if (compareTeam && h2h) {

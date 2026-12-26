@@ -350,12 +350,15 @@ export default function PrepDossier({
 
   useEffect(() => {
     setVetoPicks([]);
+  }, [team.id, activeCompareId]);
+
+  useEffect(() => {
     if (csvTimerRef.current) {
       clearTimeout(csvTimerRef.current);
       csvTimerRef.current = null;
     }
     setCsvStatus("idle");
-  }, [team.id, activeCompareId]);
+  }, [team.id, activeCompareId, ctx.demo]);
 
   useEffect(() => {
     copyReqRef.current += 1;
@@ -364,7 +367,7 @@ export default function PrepDossier({
       copyTimerRef.current = null;
     }
     setCopyStatus("idle");
-  }, [team.id, activeCompareId, vetoPicksKey, effectiveSortKey, sortDir]);
+  }, [team.id, activeCompareId, vetoPicksKey, effectiveSortKey, sortDir, ctx.demo]);
 
   useEffect(() => {
     if (!activeCompareTeam) return;
@@ -514,9 +517,9 @@ export default function PrepDossier({
         <div>
           <h2>Match Prep Dossier: {scoutName}</h2>
           <p className="muted" style={{ margin: "2px 0 0" }}>
-            {maps.length} maps scouted · {totalRounds} rounds analysed
+            {maps.length} {maps.length === 1 ? "map" : "maps"} scouted · {totalRounds} rounds analysed
             {wrRounds > 0
-              ? ` · ${pct(wrWins, wrRounds)} overall round win rate (${wrWins}/${wrRounds})${winMaps.length < maps.length ? ` across ${winMaps.length} maps` : ""}`
+              ? ` · ${pct(wrWins, wrRounds)} overall round win rate (${wrWins}/${wrRounds})${winMaps.length < maps.length ? ` across ${winMaps.length} ${winMaps.length === 1 ? "map" : "maps"}` : ""}`
               : ""}
             {team.lowRateShare > 0 ? ` · ${Math.round(team.lowRateShare * 100)}% 1 Hz data` : ""}
           </p>

@@ -94,16 +94,21 @@ export default function Home() {
 
   useEffect(() => {
     if (!ready) return;
-    const nav = tabsNavRef.current;
-    const btn = tabRefs.current[tab];
-    if (!nav || !btn || nav.scrollWidth <= nav.clientWidth) return;
-    const navRect = nav.getBoundingClientRect();
-    const btnRect = btn.getBoundingClientRect();
-    if (btnRect.left < navRect.left) {
-      nav.scrollLeft -= navRect.left - btnRect.left;
-    } else if (btnRect.right > navRect.right) {
-      nav.scrollLeft += btnRect.right - navRect.right;
-    }
+    const revealActiveTab = () => {
+      const nav = tabsNavRef.current;
+      const btn = tabRefs.current[tab];
+      if (!nav || !btn || nav.scrollWidth <= nav.clientWidth) return;
+      const navRect = nav.getBoundingClientRect();
+      const btnRect = btn.getBoundingClientRect();
+      if (btnRect.left < navRect.left) {
+        nav.scrollLeft -= navRect.left - btnRect.left;
+      } else if (btnRect.right > navRect.right) {
+        nav.scrollLeft += btnRect.right - navRect.right;
+      }
+    };
+    revealActiveTab();
+    window.addEventListener("resize", revealActiveTab);
+    return () => window.removeEventListener("resize", revealActiveTab);
   }, [tab, ready]);
 
   useEffect(() => {

@@ -122,6 +122,18 @@ describe("composeExportBanner", () => {
     assert.equal(tight.subtitle, `${"Y".repeat(95)}…`);
     assert.equal(tight.subtitle.length, 96);
   });
+
+  it("supports custom maxTitleLen while preserving default 72 truncation", () => {
+    const title85 = "Z".repeat(85);
+    const defaultBanner = composeExportBanner(title85, "Sub");
+    assert.equal(defaultBanner.title, `${"Z".repeat(71)}…`);
+    assert.equal(defaultBanner.title.length, 72);
+
+    const customBanner = composeExportBanner(title85, "Sub", 100);
+    assert.equal(customBanner.title, title85);
+    assert.equal(customBanner.title.length, 85);
+    assert.equal(customBanner.barHeight, 44);
+  });
 });
 
 describe("buildReplayFrameFilename", () => {

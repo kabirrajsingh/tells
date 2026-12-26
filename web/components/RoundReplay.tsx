@@ -17,6 +17,7 @@ interface Props {
 
 const MIN_T = -3;
 const MAX_T = 65;
+const REPLAY_CW = 640;
 
 function fmtSignedT(sec: number): string {
   const rounded = Number(sec.toFixed(1)) || 0;
@@ -106,7 +107,12 @@ export default function RoundReplay({ map, clips, title, demoNote, initialT, onC
   const clip = clips[clipIdx] ?? clips[0];
   const hasClip = Boolean(clip);
   const cueEvt = clip?.events.find((e) => e.kind === "cue") ?? null;
-  const plantEvt = clip?.events.find((e) => e.kind === "plant") ?? null;
+  let plantEvt: ReplayClip["events"][number] | null = null;
+  if (clip) {
+    for (const e of clip.events) {
+      if (e.kind === "plant") plantEvt = e;
+    }
+  }
   const cueEvtRef = useRef(cueEvt);
   cueEvtRef.current = cueEvt;
   const plantEvtRef = useRef(plantEvt);
@@ -151,7 +157,7 @@ export default function RoundReplay({ map, clips, title, demoNote, initialT, onC
       frameExportTimerRef.current = null;
     }
     const cv = canvasRef.current;
-    const cw = 640;
+    const cw = REPLAY_CW;
     if (!cv || cv.width <= 0 || cv.height <= 0 || cw <= 0 || !clip) {
       if (frameExportReqRef.current !== reqId) return;
       setFrameExportState("error");
@@ -165,9 +171,11 @@ export default function RoundReplay({ map, clips, title, demoNote, initialT, onC
     let a: HTMLAnchorElement | null = null;
     try {
       const scale = cv.width / cw;
+      const modeLabel = demoNote ? (/synthetic/i.test(clip.round) ? "Demo preview" : "Synthetic preview") : "Event-based replay";
       const banner = composeExportBanner(
         title,
-        `${mapTitle(map.map)} · Example ${clipIdx + 1} (${clip.round}) · ${fmtSignedT(t)} · ${demoNote ? "Synthetic preview" : "Event-based replay"}`,
+        `${mapTitle(map.map)} · Example ${clipIdx + 1} (${clip.round}) · ${fmtSignedT(t)} · ${modeLabel}`,
+        100,
       );
       const out = document.createElement("canvas");
       const barPx = Math.round(banner.barHeight * scale);
@@ -298,8 +306,15 @@ export default function RoundReplay({ map, clips, title, demoNote, initialT, onC
       }
       if (e.key === "c" || e.key === "C" || e.key === "p" || e.key === "P" || e.key === "r" || e.key === "R") {
         if (e.ctrlKey || e.metaKey || e.altKey || e.isComposing || e.repeat) return;
-        const tag = (e.target as HTMLElement | null)?.tagName;
-        if (tag === "INPUT" || tag === "SELECT" || tag === "TEXTAREA") return;
+        const target = e.target as HTMLElement | null;
+        if (
+          target?.tagName === "INPUT" ||
+          target?.tagName === "SELECT" ||
+          target?.tagName === "TEXTAREA" ||
+          target?.isContentEditable
+        ) {
+          return;
+        }
         if (e.key === "c" || e.key === "C") {
           if (!cueEvtRef.current) return;
           e.preventDefault();
@@ -317,9 +332,10 @@ export default function RoundReplay({ map, clips, title, demoNote, initialT, onC
           return;
         }
         e.preventDefault();
+        const shouldPlay = !prefersReducedMotion();
         setClampedTRef.current(MIN_T, endTRef.current);
-        playingRef.current = true;
-        setPlaying(true);
+        playingRef.current = shouldPlay;
+        setPlaying(shouldPlay);
       }
     };
     window.addEventListener("keydown", onKeyDown);
@@ -395,7 +411,7 @@ export default function RoundReplay({ map, clips, title, demoNote, initialT, onC
   useEffect(() => {
     const cv = canvasRef.current;
     if (!cv || !clip) return;
-    const cw = 640;
+    const cw = REPLAY_CW;
     const ch = Math.round((cw * map.h) / map.w);
     const scale = cw / map.w;
     const dpr = window.devicePixelRatio || 1;
@@ -638,7 +654,14 @@ export default function RoundReplay({ map, clips, title, demoNote, initialT, onC
     return r >= 0 ? `+${r}s` : `−${Math.abs(r)}s`;
   };
   const roundedT = Math.round(t) || 0;
-  const scrubberValueText = t < 0 ? (roundedT < 0 ? `Buy phase (${roundedT} seconds)` : "Buy phase") : `${roundedT} seconds`;
+  const absT = Math.abs(roundedT);
+  const unit = absT === 1 ? "second" : "seconds";
+  const scrubberValueText =
+    t < 0
+      ? roundedT < 0
+        ? `Buy phase (−${absT} ${unit})`
+        : "Buy phase"
+      : `${roundedT} ${unit}`;
 
   const recentFeed = clip.events
     .filter((e) => e.t <= t && e.kind !== "pos")
@@ -749,6 +772,7 @@ export default function RoundReplay({ map, clips, title, demoNote, initialT, onC
           <button
             type="button"
             className="chip replay-save-btn"
+            aria-label="Save replay frame as PNG"
             onClick={handleSaveFramePng}
           >
             {frameExportState === "done" ? "Saved PNG!" : frameExportState === "error" ? "Export failed" : "Save frame PNG"}
@@ -770,9 +794,10 @@ export default function RoundReplay({ map, clips, title, demoNote, initialT, onC
             type="button"
             className="btn"
             onClick={() => {
+              const shouldPlay = !prefersReducedMotion();
               setClampedT(MIN_T, endT);
-              playingRef.current = true;
-              setPlaying(true);
+              playingRef.current = shouldPlay;
+              setPlaying(shouldPlay);
             }}
           >
             Restart

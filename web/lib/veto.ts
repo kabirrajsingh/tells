@@ -40,7 +40,7 @@ function mdInline(raw: string): string {
   return String(raw ?? "")
     .replace(/[\r\n]+/g, " ")
     .replaceAll("\\", "\\\\")
-    .replace(/([*_`\[\]<>])/g, "\\$1")
+    .replace(/([*_`\[\]<>~])/g, "\\$1")
     .trim();
 }
 
@@ -247,7 +247,8 @@ export function formatVetoMarkdown(
     if (step.map == null) continue;
     const actorPrefix =
       step.actor === "compare" ? cmpInline : step.actor === "scout" ? scoutInline : "";
-    const header = step.action === "decider" ? "Decider" : `${actorPrefix} ${step.label}`;
+    const header =
+      step.action === "decider" ? "Decider" : actorPrefix ? `${actorPrefix} ${step.label}` : step.label;
     const mapLabel = mdInline(mapTitle(step.map));
     const edge = step.entry ? ` (${fmtPp(step.entry.pp)})` : "";
     const sideNote =

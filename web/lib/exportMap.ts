@@ -44,10 +44,15 @@ export function buildReplayFrameFilename(
   return `tells-replay-${mapSlug}-example-${ex}-${timeSlug}.png`;
 }
 
-export function composeExportBanner(title: string, subtitle: string): ExportBanner {
+export function composeExportBanner(
+  title: string,
+  subtitle: string,
+  maxTitleLen = BANNER_TITLE_MAX,
+  maxSubtitleLen = BANNER_SUBTITLE_MAX,
+): ExportBanner {
   return {
-    title: clampBannerText(title, BANNER_TITLE_MAX),
-    subtitle: clampBannerText(subtitle, BANNER_SUBTITLE_MAX),
+    title: clampBannerText(title, maxTitleLen),
+    subtitle: clampBannerText(subtitle, maxSubtitleLen),
     barHeight: BANNER_BAR_HEIGHT,
   };
 }
