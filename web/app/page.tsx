@@ -129,7 +129,7 @@ export default function Home() {
         if (parsed.tab) setTab(parsed.tab);
         if (parsed.side) setSide(parsed.side);
         if (parsed.map && ix.maps.some((m) => m.name === parsed.map)) setMapName(parsed.map);
-        const opp = ix.teams.filter((t) => t.c9gcOpponent);
+        const opp = ix.teams.filter((t) => !t.isC9 && t.c9gcOpponent);
         const def = [...opp].sort((a, b) => byTotalRounds(b) - byTotalRounds(a))[0] ?? ix.teams[0];
         if (!def) {
           setError("No teams found in web/public/data/index.json.");
@@ -208,6 +208,15 @@ export default function Home() {
     });
     window.history.replaceState(null, "", qs ? `${window.location.pathname}?${qs}` : window.location.pathname);
   }, [ready, index, teamId, mapName, tab, side, utilCat, showRays, demo, activeCompareId, prepCompare.defaultId, vetoParam, focusedZone]);
+
+  useEffect(() => {
+    linkReqRef.current += 1;
+    if (linkTimerRef.current) {
+      clearTimeout(linkTimerRef.current);
+      linkTimerRef.current = null;
+    }
+    setLinkStatus((cur) => (cur === "idle" ? cur : "idle"));
+  }, [teamId, mapName, tab, side, utilCat, showRays, demo, activeCompareId, vetoParam, focusedZone]);
 
   useEffect(() => {
     if (!teamId) return;
@@ -336,6 +345,19 @@ export default function Home() {
     setTeamId(nextId);
     setCompareChoice(undefined);
     setVetoParam(null);
+    if (index) {
+      const defAb = new Set<number>();
+      index.placeables.forEach((p, i) => {
+        if (p.category === utilCat) defAb.add(i);
+      });
+      setAbilities(defAb);
+    }
+    setWindows(new Set(["buy", "0-20", "20-40"]));
+    setOpWin020(true);
+    setOpWin2040(true);
+    setOpStyle("all");
+    setOpShowKills(true);
+    setShowShortcuts(false);
   }
 
   async function copyCurrentLink() {
@@ -397,7 +419,7 @@ export default function Home() {
 
   function toggleZoneFocus(z: number) {
     setFocus((cur) =>
-      cur && cur.site == null && cur.zones.length === 1 && cur.zones[0] === z
+      cur && cur.zones.length === 1 && cur.zones[0] === z
         ? null
         : { zones: [z], site: null },
     );
@@ -528,14 +550,17 @@ export default function Home() {
     }
     if (tab === "predict") {
       const sides: Side[] = effectiveSide === "both" ? ["defender", "attacker"] : [effectiveSide];
+      const hasFocus = Boolean(focus && (focus.zones.length > 0 || focus.site != null));
       const marks: Mark[] = [];
       for (const s of sides) {
         for (const h of tm.pi[s]?.channels ?? []) {
           const at = h.kind === "plant" ? activeMap.sites[h.top] : activeMap.zones[h.top];
           if (!at) continue;
+          const matchesFocus = !hasFocus || (h.kind === "plant" ? focus!.site === h.top : focus!.zones.includes(h.top));
           marks.push({
             x: at.x, y: at.y, color: s === "defender" ? "#338ced" : "#e76624", shape: "ring",
             r: 4 + 14 * (h.k / h.n),
+            dim: !matchesFocus,
             tip: `${s === "defender" ? "Defence" : "Attack"} habit: ${h.kind === "plant" ? "plant site" : `${agentTitle(h.agent)} ${h.kind === "placeable" ? h.ability : "early set-up"}`}\n` +
               `${h.k}/${h.n} rounds at ${h.kind === "plant" ? `${at.name} Site` : at.name}`,
           });
@@ -546,7 +571,7 @@ export default function Home() {
     return { marks: [], heat: null, opCounts: emptyOp };
   }, [tab, tm, activeMap, filtered, effectiveSide, team, index, ctx, mapName, focus, tellSiteFilter, opWin020, opWin2040, opStyle, opShowKills, opShowHeat]);
 
-  function onCard(c: Card) {
+  function onCard(c: Card, targetMap?: string) {
     setOutcomeFilter("all");
     if (c.type === "tell") {
       setTellSiteFilter(null);
@@ -575,14 +600,24 @@ export default function Home() {
         setWindows(new Set(["buy", "0-20", "20-40", "40+"]));
       }
     }
-    setFocus({ zones: c.zone != null ? [c.zone] : [], site: c.site ?? null });
+    let resolvedSite = c.site ?? null;
+    if (c.type === "self_scout" && c.zone == null && resolvedSite == null) {
+      const mapKey = targetMap ?? mapName;
+      const targetTm = team && mapKey ? team.maps[mapKey] : tm;
+      const channels = targetTm?.pi[c.side]?.channels ?? [];
+      const matched =
+        channels.find((h) => h.kind === "plant" && h.k === c.k && h.n === c.n) ??
+        channels.find((h) => h.kind === "plant");
+      if (matched) resolvedSite = matched.top;
+    }
+    setFocus({ zones: c.zone != null ? [c.zone] : [], site: resolvedSite });
   }
 
   function onPrepSelect(m: string, c?: Card) {
     if (c) {
       if (m !== mapName) preserveFocusOnceRef.current = true;
       setMapName(m);
-      onCard(c);
+      onCard(c, m);
     } else {
       setFocus(null);
       setMapName(m);
@@ -723,6 +758,7 @@ export default function Home() {
     outcomeFilter !== "all" ||
     !isDefaultWindows ||
     !catAllChecked;
+  const hasNonDefaultOpFilters = !opWin020 || !opWin2040 || opStyle !== "all";
   const hasFocus = Boolean(focus && (focus.zones.length > 0 || focus.site != null));
   const tabItems: [Tab, string][] = [
     ["utility", "Utility placement"],
@@ -1055,6 +1091,21 @@ export default function Home() {
                 ))}
               </div>
             </section>
+            {hasNonDefaultOpFilters && (
+              <div className="filter-reset-row">
+                <button
+                  type="button"
+                  className="chip"
+                  onClick={() => {
+                    setOpWin020(true);
+                    setOpWin2040(true);
+                    setOpStyle("all");
+                  }}
+                >
+                  Reset filters
+                </button>
+              </div>
+            )}
           </>
         )}
         {tab !== "prep" && (

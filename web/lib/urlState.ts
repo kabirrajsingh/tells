@@ -34,12 +34,13 @@ function normalizeSide(tab: Tab | null, side: SideSel): SideSel {
 export function parseUrlState(search: string): ParsedUrlState {
   const params = new URLSearchParams(search);
   const team = params.get("team") || null;
-  const map = params.get("map") || null;
+  const mapRaw = (params.get("map") ?? "").trim().toLowerCase();
+  const map = mapRaw || null;
 
-  const tabRaw = params.get("tab");
+  const tabRaw = (params.get("tab") ?? "").trim().toLowerCase();
   const tab: Tab | null = tabRaw && VALID_TABS.has(tabRaw as Tab) ? (tabRaw as Tab) : null;
 
-  const sideRaw = params.get("side");
+  const sideRaw = (params.get("side") ?? "").trim().toLowerCase();
   let side: SideSel | null = null;
   if (tab === "tells") {
     side = "attacker";
@@ -47,7 +48,8 @@ export function parseUrlState(search: string): ParsedUrlState {
     side = normalizeSide(tab, sideRaw as SideSel);
   }
 
-  const utilCat: UtilCat = params.get("cat") === "thrown" ? "thrown" : "placeable";
+  const catRaw = (params.get("cat") ?? "").trim().toLowerCase();
+  const utilCat: UtilCat = catRaw === "thrown" ? "thrown" : "placeable";
   const showRays = params.get("rays") === "1";
   const demo = params.get("demo") === "1";
   const replay = params.get("replay") === "1";
@@ -63,7 +65,7 @@ export function parseUrlState(search: string): ParsedUrlState {
   if (params.has("cmp")) {
     const raw = (params.get("cmp") ?? "").trim();
     if (raw === "") cmp = undefined;
-    else if (raw === "off") cmp = null;
+    else if (raw.toLowerCase() === "off") cmp = null;
     else cmp = raw;
   }
 

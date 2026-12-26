@@ -106,7 +106,7 @@ Stack: Python 3.14, DuckDB, NumPy, PyArrow · Next.js 16, React 19, TypeScript, 
 ```bash
 make test                                                             # 21 synthetic Python unit tests (no GRID data used)
 make check-data-safety                                                # confirms zero licensed data files are tracked in git
-cd web && npm ci && npm test && npm run typecheck && npm run build    # 139 web tests (27 suites / 12 files: callouts, data, demoReplay, exportMap, format, heat, middleware, prep, scouting, shortcuts, urlState, veto) + strict TS + static export in web/out
+cd web && npm ci && npm test && npm run typecheck && npm run build    # 140 web tests (27 suites / 12 files: callouts, data, demoReplay, exportMap, format, heat, middleware, prep, scouting, shortcuts, urlState, veto) + strict TS + static export in web/out
 ```
 
 **Full data rebuild** (requires local licensed GRID clone *next to* this repo, or `STL_DATA_DIR`):

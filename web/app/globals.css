@@ -535,6 +535,8 @@ table.mini tr.on td { color: #fff; background: var(--surface-2); }
   .app, .app.is-prep { display: block; min-height: auto; }
   .centre { padding: 0; }
   .prep-table-wrap { overflow: visible; }
+  .prep-table { font-size: 10.5px; }
+  .prep-table th, .prep-table td { padding: 5px 6px; }
   .prep-table tr, .diagram { break-inside: avoid; page-break-inside: avoid; }
   .prep-table th .print-only { display: inline !important; font-size: inherit; margin-top: 0; }
   .prep-cards-grid { grid-template-columns: 1fr 1fr; }
@@ -588,6 +590,10 @@ table.mini tr.on td { color: #fff; background: var(--surface-2); }
   .veto-pick { color: #0b6b57 !important; background: #e6f6f2 !important; border-color: #5ab8a3 !important; }
   .veto-ban { color: #b4233c !important; background: #fdecef !important; border-color: #e48fa0 !important; }
   .bt-chip { color: #0b6b57 !important; background: #e6f6f2 !important; border-color: #8fd3c5 !important; print-color-adjust: exact; -webkit-print-color-adjust: exact; }
+  .ab-wr { color: #0f6b36 !important; }
+  .tell-lift { color: #0b6b57 !important; background: #e6f6f2 !important; border-color: #8fd3c5 !important; }
+  .tell-lift.flat { color: #374151 !important; background: #eef2f6 !important; border-color: #cbd5e1 !important; }
+  button.op-stat.active { background: #eaf2fb !important; border-color: #1d4a7a !important; color: #111827 !important; }
   .card-type { color: #1d4a7a !important; }
   .prep-item.t-tell .card-type { color: #b8440e !important; }
   .prep-item.t-antistrat .card-type { color: #b4233c !important; }

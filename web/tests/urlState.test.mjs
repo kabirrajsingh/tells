@@ -428,4 +428,13 @@ describe("urlState helpers", () => {
     assert.equal(new URLSearchParams(utilZoneZeroQs).get("zone"), "0");
     assert.equal(parseUrlState(`?${utilZoneZeroQs}`).zone, 0);
   });
+
+  it("trims and lowercases map, tab, side, cat, and cmp=off in parseUrlState", () => {
+    const parsed = parseUrlState("?map=%20Haven%20&tab=Prep&side=Attacker&cat=Thrown&cmp=OFF");
+    assert.equal(parsed.map, "haven");
+    assert.equal(parsed.tab, "prep");
+    assert.equal(parsed.side, "attacker");
+    assert.equal(parsed.utilCat, "thrown");
+    assert.equal(parsed.cmp, null);
+  });
 });

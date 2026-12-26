@@ -118,22 +118,22 @@ function H2HEdgeChart({
         role="group"
         aria-label="Head-to-head map win-rate edge diverging bar chart. Click or press Enter on a bar to scout that map."
       >
-        <text className="h2h-axis-text" x={xZero - 10} y={13} textAnchor="end">
+        <text className="h2h-axis-text" x={xZero - 10} y={13} textAnchor="end" aria-hidden="true">
           {`← ${shortAxisLabel(scoutName)}`}
         </text>
-        <text className="h2h-axis-text" x={xZero + 10} y={13} textAnchor="start">
+        <text className="h2h-axis-text" x={xZero + 10} y={13} textAnchor="start" aria-hidden="true">
           {`${shortAxisLabel(compareName)} →`}
         </text>
 
-        <line className="h2h-grid-line" x1={sx(-maxAbs)} y1={padT} x2={sx(-maxAbs)} y2={plotBottom} />
-        <line className="h2h-grid-line" x1={sx(maxAbs)} y1={padT} x2={sx(maxAbs)} y2={plotBottom} />
+        <line className="h2h-grid-line" x1={sx(-maxAbs)} y1={padT} x2={sx(-maxAbs)} y2={plotBottom} aria-hidden="true" />
+        <line className="h2h-grid-line" x1={sx(maxAbs)} y1={padT} x2={sx(maxAbs)} y2={plotBottom} aria-hidden="true" />
         {showThresholdLines && (
           <>
-            <line className="h2h-thresh-line" x1={sx(-8)} y1={padT} x2={sx(-8)} y2={plotBottom} />
-            <line className="h2h-thresh-line" x1={sx(8)} y1={padT} x2={sx(8)} y2={plotBottom} />
+            <line className="h2h-thresh-line" x1={sx(-8)} y1={padT} x2={sx(-8)} y2={plotBottom} aria-hidden="true" />
+            <line className="h2h-thresh-line" x1={sx(8)} y1={padT} x2={sx(8)} y2={plotBottom} aria-hidden="true" />
           </>
         )}
-        <line className="h2h-zero-line" x1={xZero} y1={padT} x2={xZero} y2={plotBottom} />
+        <line className="h2h-zero-line" x1={xZero} y1={padT} x2={xZero} y2={plotBottom} aria-hidden="true" />
 
         {series.map((e, i) => {
           const y = padT + i * rowH;
@@ -197,23 +197,23 @@ function H2HEdgeChart({
           );
         })}
 
-        <text className="h2h-axis-text" x={sx(-maxAbs)} y={svgH - 6} textAnchor="middle">
+        <text className="h2h-axis-text" x={sx(-maxAbs)} y={svgH - 6} textAnchor="middle" aria-hidden="true">
           {`−${maxAbs}`}
         </text>
         {showThresholdLabels && (
           <>
-            <text className="h2h-axis-text" x={sx(-8)} y={svgH - 6} textAnchor="middle">
+            <text className="h2h-axis-text" x={sx(-8)} y={svgH - 6} textAnchor="middle" aria-hidden="true">
               −8
             </text>
-            <text className="h2h-axis-text" x={sx(8)} y={svgH - 6} textAnchor="middle">
+            <text className="h2h-axis-text" x={sx(8)} y={svgH - 6} textAnchor="middle" aria-hidden="true">
               +8
             </text>
           </>
         )}
-        <text className="h2h-axis-text" x={xZero} y={svgH - 6} textAnchor="middle">
+        <text className="h2h-axis-text" x={xZero} y={svgH - 6} textAnchor="middle" aria-hidden="true">
           0 pp
         </text>
-        <text className="h2h-axis-text" x={sx(maxAbs)} y={svgH - 6} textAnchor="middle">
+        <text className="h2h-axis-text" x={sx(maxAbs)} y={svgH - 6} textAnchor="middle" aria-hidden="true">
           {`+${maxAbs}`}
         </text>
       </svg>
@@ -240,6 +240,11 @@ export default function PrepDossier({
   const [compareLoading, setCompareLoading] = useState(false);
   const [compareError, setCompareError] = useState<string | null>(null);
   const [vetoPicks, setVetoPicks] = useState<string[]>([]);
+  const [vetoStatus, setVetoStatus] = useState("");
+  const vetoAutoBtnRef = useRef<HTMLButtonElement>(null);
+  const vetoPoolBtnRefs = useRef<Record<string, HTMLButtonElement | null>>({});
+  const vetoFirstSeriesRef = useRef<HTMLButtonElement>(null);
+  const pendingVetoFocusRef = useRef<"pool" | "series" | "auto" | null>(null);
   const [printDate, setPrintDate] = useState<string>("");
   const [copyStatus, setCopyStatus] = useState<"idle" | "copied" | "error">("idle");
   const copyTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
@@ -349,6 +354,11 @@ export default function PrepDossier({
   const vetoPicksKey = vetoPicks.join(",");
 
   useEffect(() => {
+    setVetoStatus("");
+    pendingVetoFocusRef.current = null;
+  }, [team.id, compareTeam?.id]);
+
+  useEffect(() => {
     setVetoPicks([]);
   }, [team.id, activeCompareId]);
 
@@ -432,6 +442,21 @@ export default function PrepDossier({
     [resolvedVeto],
   );
   const hasLowSampleVeto = vetoPool.some((e) => e.lowSample);
+
+  useEffect(() => {
+    const target = pendingVetoFocusRef.current;
+    if (!target) return;
+    pendingVetoFocusRef.current = null;
+    if (target === "pool") {
+      const firstPoolMap = remainingPool[0]?.map;
+      const poolBtn = firstPoolMap ? vetoPoolBtnRefs.current[firstPoolMap] : null;
+      (poolBtn ?? vetoFirstSeriesRef.current ?? vetoAutoBtnRef.current)?.focus();
+    } else if (target === "series") {
+      (vetoFirstSeriesRef.current ?? vetoAutoBtnRef.current)?.focus();
+    } else {
+      vetoAutoBtnRef.current?.focus();
+    }
+  }, [vetoPicks, remainingPool.length, seriesSteps.length]);
 
   const totalRounds = maps.reduce((s, [, d]) => s + d.evidence.all.rounds, 0);
   const winMaps = maps.filter(([, d]) => d.evidence.all.wins != null);
@@ -711,14 +736,29 @@ export default function PrepDossier({
                     {vetoPool.length}-map sequence · {compareName} vs {scoutName}
                   </div>
                 </div>
+                <span className="sr-only" role="status" aria-live="polite">{vetoStatus}</span>
                 <div className="veto-actions no-print">
                   <button
                     type="button"
+                    ref={vetoAutoBtnRef}
                     className="btn primary"
                     onClick={() => {
                       const next = suggestBo3Veto(vetoPool).slice(0, maxEditable);
                       setVetoPicks(next);
                       onVetoParamChange?.("auto");
+                      const suggested = resolveVetoSteps(vetoPool, next, team.maps, activeCompareTeam.maps);
+                      const summary: string[] = [];
+                      let pickIdx = 0;
+                      for (const s of suggested) {
+                        if ((s.action === "pick" || s.action === "decider") && s.map != null) {
+                          summary.push(`${s.action === "decider" ? "Decider" : `Map ${++pickIdx}`} ${mapTitle(s.map)}`);
+                        }
+                      }
+                      setVetoStatus(
+                        summary.length > 0
+                          ? `Auto-suggested BO3 veto: ${summary.join(", ")}.`
+                          : `Auto-suggested BO3 veto. ${next.length} steps filled.`,
+                      );
                     }}
                   >
                     Auto-suggest BO3
@@ -731,6 +771,14 @@ export default function PrepDossier({
                       const next = vetoPicks.slice(0, -1);
                       setVetoPicks(next);
                       onVetoParamChange?.(next.length > 0 ? next : null);
+                      setVetoStatus(
+                        next.length > 0
+                          ? "Undid last veto step."
+                          : "Undid last veto step; veto board cleared.",
+                      );
+                      if (next.length === 0) {
+                        pendingVetoFocusRef.current = "pool";
+                      }
                     }}
                   >
                     Undo
@@ -742,6 +790,8 @@ export default function PrepDossier({
                     onClick={() => {
                       setVetoPicks([]);
                       onVetoParamChange?.(null);
+                      setVetoStatus("Reset veto board.");
+                      pendingVetoFocusRef.current = "auto";
                     }}
                   >
                     Reset
@@ -805,10 +855,11 @@ export default function PrepDossier({
               {seriesSteps.length > 0 && (
                 <div className="veto-series-row">
                   <span className="veto-pool-label">Series maps:</span>
-                  {seriesSteps.map(({ step: s, map, lbl }) => (
+                  {seriesSteps.map(({ step: s, map, lbl }, idx) => (
                     <button
                       type="button"
                       key={s.index}
+                      ref={idx === 0 ? vetoFirstSeriesRef : undefined}
                       className={s.action === "decider" ? "veto-series-pill is-decider" : "veto-series-pill is-pick"}
                       onClick={() => onSelectMap(map)}
                       title={`Open scouting view for ${mapTitle(map)}`}
@@ -827,10 +878,34 @@ export default function PrepDossier({
                     <button
                       type="button"
                       key={e.map}
+                      ref={(el) => {
+                        if (el) vetoPoolBtnRefs.current[e.map] = el;
+                        else delete vetoPoolBtnRefs.current[e.map];
+                      }}
                       className="chip"
                       title={`${compareName} ${e.cmpRounds} rds vs ${scoutName} ${e.teamRounds} rds${e.lowSample ? " (low sample)" : ""}`}
                       onClick={() => {
+                        const actorName = nextSlot.actor === "compare" ? compareName : scoutName;
+                        const filled = `${actorName} ${nextSlot.label}: ${mapTitle(e.map)}`;
                         const next = [...vetoPicks, e.map];
+                        const remainingAfter = remainingPool.filter((item) => item.map !== e.map);
+                        if (remainingPool.length - 1 > 1) {
+                          const nextStep = resolvedVeto.find((s) => s.index > nextSlot.index && s.map == null);
+                          const nextPrompt =
+                            nextStep && nextStep.action !== "decider"
+                              ? `Next: ${nextStep.actor === "compare" ? compareName : scoutName} ${nextStep.label}.`
+                              : "Choose the next map.";
+                          setVetoStatus(`${filled}. ${nextPrompt}`);
+                          pendingVetoFocusRef.current = "pool";
+                        } else {
+                          const decider = remainingAfter[0];
+                          setVetoStatus(
+                            decider
+                              ? `${filled}. Veto complete; Decider auto-filled: ${mapTitle(decider.map)}.`
+                              : `${filled}. Veto complete; Decider auto-filled.`,
+                          );
+                          pendingVetoFocusRef.current = "series";
+                        }
                         setVetoPicks(next);
                         onVetoParamChange?.(next);
                       }}
@@ -934,7 +1009,14 @@ export default function PrepDossier({
                     </td>
                   )}
                   <td className="no-print">
-                    <button type="button" className="chip" onClick={() => onSelectMap(m)}>Open map</button>
+                    <button
+                      type="button"
+                      className="chip"
+                      aria-label={`Open ${mapTitle(m)} scouting view`}
+                      onClick={() => onSelectMap(m)}
+                    >
+                      Open map
+                    </button>
                   </td>
                 </tr>
               );

@@ -618,10 +618,10 @@ export function OperatorPanel({
         Who holds it{" "}
         <small>
           {op.opRounds > opSum.opRounds
-            ? `${op.opRounds} Op holds across ${opSum.opRounds} Op rounds`
+            ? `${op.opRounds} Op ${op.opRounds === 1 ? "hold" : "holds"} across ${opSum.opRounds} Op ${opSum.opRounds === 1 ? "round" : "rounds"}`
             : op.opRounds < opSum.opRounds
-              ? `${op.opRounds} Op holds`
-              : `${opSum.opRounds} Operator rounds`}
+              ? `${op.opRounds} Op ${op.opRounds === 1 ? "hold" : "holds"}`
+              : `${opSum.opRounds} Operator ${opSum.opRounds === 1 ? "round" : "rounds"}`}
         </small>
       </h4>
       {op.opRounds === 0 || op.holders.length === 0 ? (
@@ -649,7 +649,7 @@ export function OperatorPanel({
             <div className="window-head" style={{ borderColor: WINDOW_COLOURS[wi] }}>
               {w.rounds === 0
                 ? `${formatOpWindow(w.window)} · no sightings`
-                : `${formatOpWindow(w.window)} · seen in ${w.rounds} rounds · aggressive ${pct(w.aggressive, w.rounds)}`}
+                : `${formatOpWindow(w.window)} · seen in ${w.rounds} ${w.rounds === 1 ? "round" : "rounds"} · aggressive ${pct(w.aggressive, w.rounds)}`}
             </div>
             {w.zones.slice(0, 3).map((z) => (
               <KBar
