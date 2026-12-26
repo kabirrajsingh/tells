@@ -25,8 +25,8 @@ function RayDiagram() {
       <circle cx="540" cy="227" r="5" fill="#e76624" />
       <text x="555" y="165" fill="#f0a67e" fontSize="13">wire follows the wall normal</text>
       <text x="555" y="182" fill="#f0a67e" fontSize="13">to the opposite wall</text>
-      <text x="40" y="285" fill="#8794a6" fontSize="12">Floor-placed utility (alarm bot, turret, Shear, trip): ray meets floor at eye height ÷ −aim.z, capped at 8–10 m.</text>
-      <text x="40" y="302" fill="#8794a6" fontSize="12">Thrown utility (9 abilities): ridge throw model trained on damage ground truth (5-fold game-grouped CV).</text>
+      <text x="40" y="285" fill="#8794a6" fontSize="11.5">Floor placeables (alarm bot, turret, Shear, trip): floor hit at eye height ÷ −aim.z × horiz, capped at 8–10 m.</text>
+      <text x="40" y="302" fill="#8794a6" fontSize="11.5">Thrown utility (9 abilities): ridge throw model trained on damage ground truth (5-fold game-grouped CV).</text>
     </svg>
   );
 }
@@ -104,7 +104,7 @@ function ErrorBinsChart({ rows }: { rows: ValidationEntry[] }) {
   const h = 76 + rows.length * rowH;
 
   return (
-    <svg viewBox={`0 0 760 ${h}`} role="img" aria-label="Stacked horizontal error distribution bins normalized to 100% per ability">
+    <svg viewBox={`0 0 760 ${h}`} role="group" aria-label="Stacked horizontal error distribution bins normalized to 100% per ability">
       <rect x="0" y="0" width="760" height={h} fill="#0d1117" rx="8" />
       <text x={left} y="22" fill="#e8edf3" fontSize="12.5" fontWeight="600">
         Error Distribution by Distance Bucket (% of held-out events)
@@ -197,7 +197,7 @@ function PIWinRateChart({ data }: { data: Partial<Record<"attacker" | "defender"
   const sx = (qi: number) => padL + (qi + 0.5) * (plotW / 4);
 
   return (
-    <svg viewBox={`0 0 ${w} ${h}`} role="img" aria-label="Predictability Index quartiles vs round win rate">
+    <svg viewBox={`0 0 ${w} ${h}`} role="group" aria-label="Predictability Index quartiles vs round win rate">
       <rect x="0" y="0" width={w} height={h} fill="#0d1117" rx="8" />
       <text x={padL} y="22" fill="#e8edf3" fontSize="12.5" fontWeight="600">
         Round Win Rate by Predictability Quartile (≥20 rounds)
@@ -262,7 +262,7 @@ export default function Method() {
   const sumMatches = (list: [string, number][]) => list.reduce((s, [, n]) => s + n, 0);
 
   return (
-    <div className="doc">
+    <main className="doc">
       <Link href={demo ? "/?demo=1" : "/"}>← Back to the scouting view</Link>
       <h1>How TELLS works</h1>
       <p className="lede">
@@ -285,7 +285,7 @@ export default function Method() {
       <h2>2 · Estimating where utility lands (8 Sentinel + 7 Thrown)</h2>
       <p>
         The Cloud9 ability supplement gives each cast’s 3D position, unit aim vector, and velocity interpolated from
-        5 Hz movement samples. We use the physical model that matches each ability:
+        5 Hz movement samples (1 Hz for VCT Americas 2025). We use the physical model that matches each ability:
       </p>
       <div className="diagram"><RayDiagram /></div>
       <p>
@@ -294,7 +294,7 @@ export default function Method() {
         <b>Floor placeables</b> (<i>Alarm bot</i>, <i>Turret</i>, <i>Shear</i>, <i>Trademark</i>) intersect the 3D aim
         ray with the floor. <b>Thrown utility</b> (9 damaging abilities including Sentinel <i>Nanoswarm</i> and{" "}
         <i>Razorvine</i>) uses a standardized ridge regression model on <code>(dz, dz², dz³, v_fwd, vz, dz·v_fwd,
-        wall_dist)</code> fitted to damage events and evaluated with <b>5-fold cross-validation grouped by match</b>.
+        min(wall_dist, 25))</code> fitted to damage events and evaluated with <b>5-fold cross-validation grouped by match</b>.
       </p>
 
       {loadFailed && (
@@ -324,7 +324,7 @@ export default function Method() {
                   <td><strong>{r.medianErrM.toFixed(2)} m</strong></td>
                   <td>{r.p25ErrM.toFixed(1)}–{r.p75ErrM.toFixed(1)} m</td>
                   <td>{r.baselineErrM.toFixed(1)} m</td>
-                  <td style={{ color: "#5fd3b8" }}>−{r.reductionPct.toFixed(1)}%</td>
+                  <td className="err-cut">−{r.reductionPct.toFixed(1)}%</td>
                   <td><strong>{r.zoneMatchPct.toFixed(1)}%</strong></td>
                 </tr>
               ))}
@@ -390,14 +390,14 @@ export default function Method() {
             {bt.placeable && (
               <div className="stat-box">
                 <div className="stat-k">Placeable hotspots held later</div>
-                <div className="stat-v">{(bt.placeable.rate * 100).toFixed(1)}%</div>
+                <div className="stat-v doc-stat-val">{(bt.placeable.rate * 100).toFixed(1)}%</div>
                 <div className="stat-sub">{bt.placeable.k.toLocaleString()} / {bt.placeable.n.toLocaleString()} future rounds · {bt.placeable.cards} patterns</div>
               </div>
             )}
             {bt.tell && (
               <div className="stat-box">
                 <div className="stat-k">Attack tells held later</div>
-                <div className="stat-v">{(bt.tell.rate * 100).toFixed(1)}%</div>
+                <div className="stat-v doc-stat-val">{(bt.tell.rate * 100).toFixed(1)}%</div>
                 <div className="stat-sub">{bt.tell.k.toLocaleString()} / {bt.tell.n.toLocaleString()} future rounds · {bt.tell.cards} patterns</div>
               </div>
             )}
@@ -411,7 +411,7 @@ export default function Method() {
         corrected) across player early set-ups, Sentinel placeable zones, and plant sites. Checking whether
         predictability hurts real match outcomes across all profiles with ≥20 rounds:
       </p>
-      {index?.predictabilityVsWinRate && (
+      {index?.predictabilityVsWinRate && Boolean(index.predictabilityVsWinRate.attacker || index.predictabilityVsWinRate.defender) && (
         <div className="diagram"><PIWinRateChart data={index.predictabilityVsWinRate} /></div>
       )}
       <p>
@@ -434,22 +434,22 @@ export default function Method() {
           <div className="stat-grid" style={{ gridTemplateColumns: "repeat(auto-fit, minmax(190px, 1fr))" }}>
             <div className="stat-box">
               <div className="stat-k">VCT Americas / Masters</div>
-              <div className="stat-v">{sumMatches(vctStats).toLocaleString()}</div>
+              <div className="stat-v doc-stat-val">{sumMatches(vctStats).toLocaleString()}</div>
               <div className="stat-sub">{vctStats.length} events · main team (1 Hz)</div>
             </div>
             <div className="stat-box">
               <div className="stat-k">Game Changers 2025</div>
-              <div className="stat-v">{sumMatches(gc25Stats).toLocaleString()}</div>
+              <div className="stat-v doc-stat-val">{sumMatches(gc25Stats).toLocaleString()}</div>
               <div className="stat-sub">{gc25Stats.length} events · 5 Hz positional feed</div>
             </div>
             <div className="stat-box">
               <div className="stat-k">Game Changers 2026</div>
-              <div className="stat-v">{sumMatches(gc26Stats).toLocaleString()}</div>
+              <div className="stat-v doc-stat-val">{sumMatches(gc26Stats).toLocaleString()}</div>
               <div className="stat-sub">{gc26Stats.length} events · 5 Hz positional feed</div>
             </div>
           </div>
           <details style={{ marginTop: 10 }}>
-            <summary style={{ cursor: "pointer", color: "#8fbaf0", fontSize: 13.5 }}>
+            <summary className="accent-blue" style={{ cursor: "pointer", fontSize: 13.5 }}>
               View all {events.length} tournaments ({totalEventMatches.toLocaleString()} series entries)
             </summary>
             <div className="table-scroll" style={{ marginTop: 8 }}>
@@ -498,6 +498,6 @@ export default function Method() {
           {index.dataset.placements.toLocaleString()} modeled landings. Generated {index.generated}.
         </p>
       )}
-    </div>
+    </main>
   );
 }

@@ -74,9 +74,9 @@ function H2HEdgeChart({
   onSelectMap: (map: string) => void;
 }) {
   const svgW = 720;
-  // Reserve left gutter for right-aligned map names (0..72) plus wide negative value labels (72..138).
-  const padL = 138;
-  const padR = 72;
+  // Reserve left gutter for right-aligned map names (0..72) plus wide negative value labels (72..152).
+  const padL = 152;
+  const padR = 84;
   const padT = 22;
   const padB = 22;
   const rowH = 26;
@@ -170,7 +170,7 @@ function H2HEdgeChart({
               }}
             >
               <title>{detailText}</title>
-              <rect className="h2h-row-hit" x={0} y={y} width={svgW} height={rowH} rx={3} />
+              <rect className="h2h-row-hit" x={1} y={y} width={svgW - 2} height={rowH} rx={3} />
               <text className="h2h-map-label" x={mapLabelX} y={cy} dy="0.35em" textAnchor="end">
                 {mapTitle(e.map)}
               </text>
@@ -757,40 +757,46 @@ export default function PrepDossier({
             <tr>
               <th>Map</th>
               <th aria-sort={ariaSortFor("rounds")}>
-                <button type="button" className="sort-th" onClick={() => toggleSort("rounds")}>
+                <button type="button" className="sort-th no-print" onClick={() => toggleSort("rounds")}>
                   Sample {sortIndicator("rounds")}
                 </button>
+                <span className="print-only">Sample</span>
               </th>
               <th aria-sort={ariaSortFor("atkWr")}>
-                <button type="button" className="sort-th" onClick={() => toggleSort("atkWr")}>
+                <button type="button" className="sort-th no-print" onClick={() => toggleSort("atkWr")}>
                   ATK WR {sortIndicator("atkWr")}
                 </button>
+                <span className="print-only">ATK WR</span>
               </th>
               <th aria-sort={ariaSortFor("defWr")}>
-                <button type="button" className="sort-th" onClick={() => toggleSort("defWr")}>
+                <button type="button" className="sort-th no-print" onClick={() => toggleSort("defWr")}>
                   DEF WR {sortIndicator("defWr")}
                 </button>
+                <span className="print-only">DEF WR</span>
               </th>
               <th aria-sort={ariaSortFor("atkPi")}>
-                <button type="button" className="sort-th" onClick={() => toggleSort("atkPi")}>
+                <button type="button" className="sort-th no-print" onClick={() => toggleSort("atkPi")}>
                   ATK PI {sortIndicator("atkPi")}
                 </button>
+                <span className="print-only">ATK PI</span>
               </th>
               <th aria-sort={ariaSortFor("defPi")}>
-                <button type="button" className="sort-th" onClick={() => toggleSort("defPi")}>
+                <button type="button" className="sort-th no-print" onClick={() => toggleSort("defPi")}>
                   DEF PI {sortIndicator("defPi")}
                 </button>
+                <span className="print-only">DEF PI</span>
               </th>
               {compareTeam && (
                 <th aria-sort={ariaSortFor("edge")}>
                   <button
                     type="button"
-                    className="sort-th"
+                    className="sort-th no-print"
                     onClick={() => toggleSort("edge")}
                     title={`${compareName} overall round WR minus ${scoutName} overall round WR`}
                   >
                     {compareName} Δ {sortIndicator("edge")}
                   </button>
+                  <span className="print-only">{compareName} Δ</span>
                 </th>
               )}
               <th className="no-print">Action</th>

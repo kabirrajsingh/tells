@@ -2,7 +2,7 @@
 
 import { useEffect, useMemo, useRef, useState } from "react";
 import { cleanPlantSite, placeReplayLabels, type ReplayLabelInput, type ReplayObstacle } from "@/lib/demoReplay";
-import { agentTitle } from "@/lib/format";
+import { agentTitle, mapTitle } from "@/lib/format";
 import type { DecodedMap, ReplayClip } from "@/lib/types";
 
 interface Props {
@@ -79,7 +79,9 @@ export default function RoundReplay({ map, clips, title, demoNote, initialT, onC
     const firstEnd = clipEndT(clips[0]);
     return initialT != null && Number.isFinite(initialT) ? Math.min(firstEnd, Math.max(MIN_T, initialT)) : MIN_T;
   });
-  const [playing, setPlaying] = useState(() => (initialT != null ? false : !prefersReducedMotion()));
+  const [playing, setPlaying] = useState(
+    () => clips.length > 0 && initialT == null && !prefersReducedMotion(),
+  );
   const [speed, setSpeed] = useState<number>(1);
   const canvasRef = useRef<HTMLCanvasElement>(null);
   const modalRef = useRef<HTMLDivElement>(null);
@@ -93,18 +95,25 @@ export default function RoundReplay({ map, clips, title, demoNote, initialT, onC
   const endTRef = useRef(endT);
   endTRef.current = endT;
   const tRef = useRef(t);
-  tRef.current = t;
+  tRef.current = Math.min(endT, Math.max(MIN_T, t));
   const playingRef = useRef(playing);
   playingRef.current = playing;
 
+  const setClampedT = (next: number, maxT = endTRef.current) => {
+    const clamped = Math.min(maxT, Math.max(MIN_T, next));
+    tRef.current = clamped;
+    setT(clamped);
+    return clamped;
+  };
+
   const togglePlay = () => {
+    if (!hasClip) return;
     if (playingRef.current) {
       playingRef.current = false;
       setPlaying(false);
     } else {
       if (tRef.current >= endTRef.current - 0.05) {
-        tRef.current = MIN_T;
-        setT(MIN_T);
+        setClampedT(MIN_T);
       }
       playingRef.current = true;
       setPlaying(true);
@@ -123,6 +132,7 @@ export default function RoundReplay({ map, clips, title, demoNote, initialT, onC
   }, [hasClip]);
 
   useEffect(() => {
+    if (!hasClip) return;
     const prev = document.activeElement instanceof HTMLElement ? document.activeElement : null;
     closeBtnRef.current?.focus();
     const onKeyDown = (e: KeyboardEvent) => {
@@ -155,15 +165,20 @@ export default function RoundReplay({ map, clips, title, demoNote, initialT, onC
         return;
       }
       if (e.key === "ArrowLeft" || e.key === "ArrowRight") {
+        if (e.ctrlKey || e.metaKey || e.altKey) return;
         const target = e.target as HTMLElement | null;
         if (target?.tagName === "INPUT" && (target as HTMLInputElement).type === "range") return;
         e.preventDefault();
         const delta = e.key === "ArrowLeft" ? -2 : 2;
+        playingRef.current = false;
         setPlaying(false);
-        setT((cur) => Math.max(MIN_T, Math.min(endTRef.current, cur + delta)));
+        const next = Math.max(MIN_T, Math.min(endTRef.current, tRef.current + delta));
+        tRef.current = next;
+        setT(next);
         return;
       }
       if (e.key === " ") {
+        if (e.ctrlKey || e.metaKey || e.altKey) return;
         const tag = (e.target as HTMLElement | null)?.tagName;
         if (tag === "BUTTON" || tag === "INPUT" || tag === "SELECT" || tag === "TEXTAREA" || tag === "A") return;
         e.preventDefault();
@@ -175,34 +190,38 @@ export default function RoundReplay({ map, clips, title, demoNote, initialT, onC
       window.removeEventListener("keydown", onKeyDown);
       prev?.focus();
     };
-  }, []);
+  }, [hasClip]);
 
   function selectClip(nextIdx: number) {
+    const nextClip = clips[nextIdx] ?? clips[0];
+    const shouldPlay = Boolean(nextClip) && !prefersReducedMotion();
+    endTRef.current = clipEndT(nextClip);
+    playingRef.current = shouldPlay;
     setClipIdx(nextIdx);
-    setT(MIN_T);
-    setPlaying(!prefersReducedMotion());
+    setClampedT(MIN_T, endTRef.current);
+    setPlaying(shouldPlay);
   }
 
   useEffect(() => {
-    if (!playing) return;
+    if (!hasClip || !playing) return;
     let raf = 0;
     let last = performance.now();
     const tick = (now: number) => {
-      const dt = (now - last) / 1000;
+      const dt = Math.min(0.1, Math.max(0, (now - last) / 1000));
       last = now;
-      setT((cur) => {
-        const next = cur + dt * 4 * speed; // 4 game-seconds per real second at 1x
-        if (next >= endT) {
-          setPlaying(false);
-          return endT;
-        }
-        return next;
-      });
+      const next = Math.min(endT, Math.max(MIN_T, tRef.current + dt * 4 * speed)); // 4 game-seconds per real second at 1x
+      tRef.current = next;
+      setT(next);
+      if (next >= endT) {
+        playingRef.current = false;
+        setPlaying(false);
+        return;
+      }
       raf = requestAnimationFrame(tick);
     };
     raf = requestAnimationFrame(tick);
     return () => cancelAnimationFrame(raf);
-  }, [playing, speed, endT]);
+  }, [hasClip, playing, speed, endT]);
 
   // Base map canvas
   const base = useMemo(() => {
@@ -480,6 +499,8 @@ export default function RoundReplay({ map, clips, title, demoNote, initialT, onC
   const keyMarkers = clip.events.filter((e) => e.kind === "cue" || e.kind === "plant");
   const spanT = Math.max(0.001, endT - MIN_T);
   const fmtJumpT = (sec: number) => `${sec >= 0 ? "+" : ""}${Math.round(sec)}s`;
+  const roundedT = Math.round(t) || 0;
+  const scrubberValueText = t < 0 ? (roundedT < 0 ? `Buy phase (${roundedT} seconds)` : "Buy phase") : `${roundedT} seconds`;
 
   const recentFeed = clip.events
     .filter((e) => e.t <= t && e.kind !== "pos")
@@ -526,7 +547,7 @@ export default function RoundReplay({ map, clips, title, demoNote, initialT, onC
 
         <div className="replay-body">
           <div className="replay-canvas-wrap">
-            <canvas ref={canvasRef} role="img" aria-label={`2D round replay on ${map.map}: ${title}`} />
+            <canvas ref={canvasRef} role="img" aria-label={`2D round replay on ${mapTitle(map.map)}: ${title}`} />
             <div className="legend" style={{ marginTop: 8 }}>
               <span><i className="dot" style={{ background: "#f0b332" }} />Tell cue</span>
               <span><i className="dot" style={{ background: "#e76624" }} />Attack event</span>
@@ -567,8 +588,9 @@ export default function RoundReplay({ map, clips, title, demoNote, initialT, onC
                 type="button"
                 className="chip replay-jump-cue"
                 onClick={() => {
+                  playingRef.current = false;
                   setPlaying(false);
-                  setT(Math.max(MIN_T, Math.min(endT, cueEvt.t + 0.2)));
+                  setClampedT(cueEvt.t + 0.2, endT);
                 }}
               >
                 Jump to Cue ({fmtJumpT(cueEvt.t)})
@@ -579,8 +601,9 @@ export default function RoundReplay({ map, clips, title, demoNote, initialT, onC
                 type="button"
                 className="chip replay-jump-plant"
                 onClick={() => {
+                  playingRef.current = false;
                   setPlaying(false);
-                  setT(Math.max(MIN_T, Math.min(endT, plantEvt.t + 0.2)));
+                  setClampedT(plantEvt.t + 0.2, endT);
                 }}
               >
                 Jump to Plant ({fmtJumpT(plantEvt.t)})
@@ -593,7 +616,15 @@ export default function RoundReplay({ map, clips, title, demoNote, initialT, onC
           <button type="button" className="btn" onClick={togglePlay}>
             {playing ? "Pause" : "Play"}
           </button>
-          <button type="button" className="btn" onClick={() => { setT(MIN_T); setPlaying(true); }}>
+          <button
+            type="button"
+            className="btn"
+            onClick={() => {
+              setClampedT(MIN_T, endT);
+              playingRef.current = true;
+              setPlaying(true);
+            }}
+          >
             Restart
           </button>
           <div className="replay-scrubber-wrap">
@@ -613,11 +644,16 @@ export default function RoundReplay({ map, clips, title, demoNote, initialT, onC
             <input
               type="range"
               aria-label="Replay timeline scrubber"
+              aria-valuetext={scrubberValueText}
               min={MIN_T}
               max={endT}
               step={0.5}
               value={t}
-              onChange={(e) => { setPlaying(false); setT(Number(e.target.value)); }}
+              onChange={(e) => {
+                playingRef.current = false;
+                setPlaying(false);
+                setClampedT(Number(e.target.value), endT);
+              }}
               style={{ width: "100%" }}
             />
           </div>

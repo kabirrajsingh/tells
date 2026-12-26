@@ -565,7 +565,7 @@ export default function Home() {
     return buildSyntheticDemoReplay(activeMap, spec);
   }, [activeReplay, demo, activeMap, tm]);
 
-  const replayOpen = Boolean(activeReplayClips && activeMap && activeReplay);
+  const replayOpen = Boolean(activeReplayClips?.length && activeMap && activeReplay);
   const shortcutsOpen = showShortcuts && !replayOpen && ready && !error;
 
   useEffect(() => {
@@ -691,7 +691,7 @@ export default function Home() {
       : `${teamName(teamRef, ctx)}${mapName ? ` on ${mapTitle(mapName)}` : ""} · ${activeTabLabel} · ${activeSideLabel}`;
 
   return (
-    <div className="app">
+    <div className={tab === "prep" ? "app is-prep" : "app"}>
       <a href="#main-workspace" className="skip-link">Skip to scouting workspace</a>
       <header className="topbar no-print">
         <div className="brand">
