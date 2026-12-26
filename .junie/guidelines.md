@@ -30,6 +30,7 @@ TELLS is a visual VALORANT scouting tool (Cloud9 × JetBrains hackathon, Categor
 | Tests (synthetic maps only) | `pipeline/tests/` | `make test` |
 | Web app (Next.js 16 static export) | `web/` | `make dev`, `make web` (`npm run typecheck`, `npm run build`) |
 | Web unit tests (`10` suites) | `web/tests/` | `cd web && npm test` or "Web: unit tests" |
+| Headless Chrome CDP E2E smoke | `web/scripts/smoke-cdp.mjs` | `cd web && npm run smoke` (after `npm run build`; 10 views + 6 interactive/resilience flows + `?demo=1` privacy guard) |
 | Judge auth middleware (fail-closed) | `web/functions/_middleware.ts` | Tested in `web/tests/middleware.test.mjs` |
 | Shared IDE run configs (`8` total) | `.run/` | Incl. "Web: unit tests" and "Data safety check" |
 | Saved SQL for the Database tool window | `pipeline/queries/` | Run against `data/tells.duckdb` |
@@ -43,5 +44,6 @@ TELLS is a visual VALORANT scouting tool (Cloud9 × JetBrains hackathon, Categor
 - `web/functions/_middleware.ts` enforces fail-closed HTTP Basic Auth (`JUDGE_USER` / `JUDGE_PASS`) for Cloudflare Pages judge access. Never bypass or weaken it.
 - Colours come from `web/lib/style.ts` (validated categorical slots, each paired with a shape).
 - Before pushing: run `make test`, `make check-data-safety`, and `cd web && npm test && npm run typecheck && npm run build`.
-- After a UI change, build and look at the result in demo mode before calling it done.
+- Operator summary includes an `Opening duels` tile and a `Kill timing` mini-bar profile (`0–20 s`, `20–40 s`, `40 s+`, median kill time); Tells includes a `Copy IGL callouts` button (plain-text Slack/Discord paste, `?demo=1` redaction-safe, live-region status).
+- After a UI change, build, run `cd web && npm run smoke` (`web/scripts/smoke-cdp.mjs`), and look at the result in demo mode before calling it done.
 - Log each agent session in `AI_SHOWCASE.md`: the prompt, what the agent did, what failed, and what was caught.

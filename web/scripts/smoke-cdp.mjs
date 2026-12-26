@@ -1,0 +1,1090 @@
+#!/usr/bin/env node
+/**
+ * Zero-dependency headless Chrome CDP end-to-end smoke check for TELLS static export (`web/out`).
+ * Uses Node 22+ built-in WebSocket, fetch, http, fs, path, os, child_process, and url modules.
+ *
+ * Run after building:
+ *   cd web && npm run build && npm run smoke
+ */
+
+import { spawn } from "node:child_process";
+import fs from "node:fs";
+import http from "node:http";
+import os from "node:os";
+import path from "node:path";
+import { fileURLToPath } from "node:url";
+
+const OUT_DIR = fileURLToPath(new URL("../out", import.meta.url));
+const MIME_TYPES = {
+  ".html": "text/html; charset=utf-8",
+  ".js": "application/javascript; charset=utf-8",
+  ".mjs": "application/javascript; charset=utf-8",
+  ".css": "text/css; charset=utf-8",
+  ".json": "application/json; charset=utf-8",
+  ".svg": "image/svg+xml",
+  ".png": "image/png",
+  ".jpg": "image/jpeg",
+  ".jpeg": "image/jpeg",
+  ".webp": "image/webp",
+  ".woff2": "font/woff2",
+  ".txt": "text/plain; charset=utf-8",
+  ".ico": "image/x-icon",
+};
+
+const SAFE_COMMON_WORDS = new Set([
+  "team",
+  "none",
+  "play",
+  "open",
+  "high",
+  "edge",
+  "site",
+  "zone",
+  "hold",
+  "pick",
+  "auto",
+  "demo",
+  "link",
+  "copy",
+  "undo",
+  "maps",
+  "wins",
+  "lost",
+]);
+
+function escapeRegex(value) {
+  return value.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+}
+
+function resolveChromeBinary() {
+  if (process.env.CHROME_PATH) {
+    if (fs.existsSync(process.env.CHROME_PATH)) return process.env.CHROME_PATH;
+    throw new Error(`CHROME_PATH does not exist: ${process.env.CHROME_PATH}`);
+  }
+
+  const fixedCandidates =
+    process.platform === "darwin"
+      ? [
+          "/Applications/Google Chrome.app/Contents/MacOS/Google Chrome",
+          "/Applications/Chromium.app/Contents/MacOS/Chromium",
+        ]
+      : ["/usr/bin/chromium", "/usr/bin/chromium-browser", "/usr/bin/google-chrome"];
+
+  for (const candidate of fixedCandidates) {
+    if (fs.existsSync(candidate)) return candidate;
+  }
+
+  const pathDirs = (process.env.PATH ?? "").split(path.delimiter).filter(Boolean);
+  const binNames = ["chromium", "chromium-browser", "google-chrome"];
+  for (const dir of pathDirs) {
+    for (const bin of binNames) {
+      const full = path.join(dir, bin);
+      try {
+        fs.accessSync(full, fs.constants.X_OK);
+        return full;
+      } catch {
+        // continue searching PATH
+      }
+    }
+  }
+
+  throw new Error(
+    "Chrome/Chromium binary not found. Install Google Chrome/Chromium or set CHROME_PATH.",
+  );
+}
+
+function startStaticServer(rootDir) {
+  const rootResolved = path.resolve(rootDir);
+  const rootPrefix = rootResolved.endsWith(path.sep) ? rootResolved : rootResolved + path.sep;
+
+  const server = http.createServer((req, res) => {
+    const reqUrl = new URL(req.url ?? "/", "http://127.0.0.1");
+    let pathname;
+    try {
+      pathname = decodeURIComponent(reqUrl.pathname);
+    } catch {
+      res.writeHead(400, { "Content-Type": "text/plain; charset=utf-8" });
+      res.end("Bad Request");
+      return;
+    }
+
+    const candidate = path.resolve(rootResolved, `.${pathname}`);
+    if (candidate !== rootResolved && !candidate.startsWith(rootPrefix)) {
+      res.writeHead(403, { "Content-Type": "text/plain; charset=utf-8" });
+      res.end("Forbidden");
+      return;
+    }
+
+    let filePath = candidate;
+    try {
+      if (fs.existsSync(filePath) && fs.statSync(filePath).isDirectory()) {
+        filePath = path.join(filePath, "index.html");
+      } else if (!fs.existsSync(filePath) && !path.extname(filePath)) {
+        const dirIndex = path.join(filePath, "index.html");
+        const htmlFile = `${filePath}.html`;
+        if (fs.existsSync(dirIndex)) filePath = dirIndex;
+        else if (fs.existsSync(htmlFile)) filePath = htmlFile;
+      }
+    } catch {
+      res.writeHead(500, { "Content-Type": "text/plain; charset=utf-8" });
+      res.end("Internal Server Error");
+      return;
+    }
+
+    if (!fs.existsSync(filePath) || !fs.statSync(filePath).isFile()) {
+      res.writeHead(404, { "Content-Type": "text/plain; charset=utf-8" });
+      res.end("Not Found");
+      return;
+    }
+
+    const ext = path.extname(filePath).toLowerCase();
+    const contentType = MIME_TYPES[ext] ?? "application/octet-stream";
+    res.writeHead(200, { "Content-Type": contentType });
+    fs.createReadStream(filePath).pipe(res);
+  });
+
+  return new Promise((resolve, reject) => {
+    server.once("error", reject);
+    server.listen(0, "127.0.0.1", () => {
+      const addr = server.address();
+      if (!addr || typeof addr === "string") {
+        reject(new Error("Could not determine HTTP server port."));
+        return;
+      }
+      resolve({ server, baseUrl: `http://127.0.0.1:${addr.port}` });
+    });
+  });
+}
+
+function buildPrivacyGuard(indexDoc) {
+  const c9Substrings = ["cloud9", "cloud9 gc"];
+  const rawNames = (indexDoc.teams ?? [])
+    .filter((t) => !t.isC9)
+    .map((t) => String(t.name ?? "").trim())
+    .filter((name) => {
+      if (name.length < 4) return false;
+      const lower = name.toLowerCase();
+      if (SAFE_COMMON_WORDS.has(lower)) return false;
+      if (c9Substrings.some((c9) => c9.includes(lower))) return false;
+      return true;
+    });
+
+  const uniqueNames = [...new Set(rawNames)];
+  const rules = uniqueNames.map((name) => ({
+    len: name.length,
+    re: new RegExp(`(?<![\\p{L}\\p{N}])${escapeRegex(name)}(?![\\p{L}\\p{N}])`, "giu"),
+  }));
+
+  return {
+    checkedCount: rules.length,
+    findLeaks(text) {
+      if (!text) return { count: 0, lengths: [] };
+      const lengths = [];
+      let count = 0;
+      for (const rule of rules) {
+        rule.re.lastIndex = 0;
+        if (rule.re.test(text)) {
+          count += 1;
+          lengths.push(rule.len);
+        }
+      }
+      return { count, lengths };
+    },
+    redact(text) {
+      let out = String(text ?? "");
+      for (const rule of rules) {
+        rule.re.lastIndex = 0;
+        out = out.replace(rule.re, "[REDACTED]");
+      }
+      return out;
+    },
+  };
+}
+
+function sumRounds(teamRef) {
+  return Object.values(teamRef?.maps ?? {}).reduce((acc, n) => acc + Number(n || 0), 0);
+}
+
+function sleep(ms) {
+  return new Promise((resolve) => setTimeout(resolve, ms));
+}
+
+async function waitForDevToolsPort(userDataDir, chromeProc, timeoutMs = 15000) {
+  const portFile = path.join(userDataDir, "DevToolsActivePort");
+  const deadline = Date.now() + timeoutMs;
+  while (Date.now() < deadline) {
+    if (chromeProc.exitCode !== null) {
+      throw new Error(`Chrome exited early with code ${chromeProc.exitCode}`);
+    }
+    if (fs.existsSync(portFile)) {
+      const firstLine = fs.readFileSync(portFile, "utf8").split(/\r?\n/)[0]?.trim();
+      const port = Number(firstLine);
+      if (Number.isInteger(port) && port > 0) return port;
+    }
+    await sleep(100);
+  }
+  throw new Error("Timed out waiting for Chrome DevToolsActivePort.");
+}
+
+async function waitForPageTargetWsUrl(debugPort, timeoutMs = 10000) {
+  const deadline = Date.now() + timeoutMs;
+  const listUrl = `http://127.0.0.1:${debugPort}/json/list`;
+  while (Date.now() < deadline) {
+    try {
+      const res = await fetch(listUrl);
+      if (res.ok) {
+        const targets = await res.json();
+        const page = targets.find((t) => t.type === "page" && t.webSocketDebuggerUrl);
+        if (page) return page.webSocketDebuggerUrl;
+      }
+    } catch {
+      // retry until Chrome finishes booting the HTTP endpoint
+    }
+    await sleep(100);
+  }
+  throw new Error("Timed out waiting for Chrome /json/list page target.");
+}
+
+class CdpClient {
+  constructor(wsUrl) {
+    this.ws = new WebSocket(wsUrl);
+    this.nextId = 1;
+    this.pending = new Map();
+    this.handlers = new Map();
+    this.opened = new Promise((resolve, reject) => {
+      const onOpen = () => {
+        cleanup();
+        resolve();
+      };
+      const onError = (err) => {
+        cleanup();
+        reject(err instanceof Error ? err : new Error("CDP WebSocket connection failed"));
+      };
+      const cleanup = () => {
+        this.ws.removeEventListener("open", onOpen);
+        this.ws.removeEventListener("error", onError);
+      };
+      this.ws.addEventListener("open", onOpen);
+      this.ws.addEventListener("error", onError);
+    });
+
+    this.ws.addEventListener("message", (event) => {
+      const raw = typeof event.data === "string" ? event.data : String(event.data);
+      let msg;
+      try {
+        msg = JSON.parse(raw);
+      } catch {
+        return;
+      }
+      if (msg.id != null) {
+        const entry = this.pending.get(msg.id);
+        if (!entry) return;
+        this.pending.delete(msg.id);
+        clearTimeout(entry.timer);
+        if (msg.error) {
+          entry.reject(new Error(msg.error.message ?? JSON.stringify(msg.error)));
+        } else {
+          entry.resolve(msg.result);
+        }
+        return;
+      }
+      if (msg.method) {
+        const list = this.handlers.get(msg.method);
+        if (list) {
+          for (const fn of list) fn(msg.params ?? {});
+        }
+      }
+    });
+
+    this.ws.addEventListener("close", () => {
+      for (const [, entry] of this.pending) {
+        clearTimeout(entry.timer);
+        entry.reject(new Error("CDP WebSocket closed"));
+      }
+      this.pending.clear();
+    });
+  }
+
+  on(method, fn) {
+    const list = this.handlers.get(method) ?? [];
+    list.push(fn);
+    this.handlers.set(method, list);
+  }
+
+  async send(method, params = {}, timeoutMs = 15000) {
+    await this.opened;
+    const id = this.nextId++;
+    return new Promise((resolve, reject) => {
+      const timer = setTimeout(() => {
+        this.pending.delete(id);
+        reject(new Error(`CDP timeout after ${timeoutMs}ms: ${method}`));
+      }, timeoutMs);
+      this.pending.set(id, { resolve, reject, timer });
+      this.ws.send(JSON.stringify({ id, method, params }));
+    });
+  }
+
+  async eval(expression, timeoutMs = 15000) {
+    const res = await this.send(
+      "Runtime.evaluate",
+      { expression, returnByValue: true, awaitPromise: true },
+      timeoutMs,
+    );
+    if (res.exceptionDetails) {
+      const desc =
+        res.exceptionDetails.exception?.description ??
+        res.exceptionDetails.text ??
+        "Runtime.evaluate exception";
+      throw new Error(desc);
+    }
+    return res.result?.value;
+  }
+
+  close() {
+    if (this.ws.readyState === WebSocket.OPEN || this.ws.readyState === WebSocket.CONNECTING) {
+      this.ws.close();
+    }
+  }
+}
+
+async function stopChrome(chromeProc) {
+  if (!chromeProc || chromeProc.exitCode !== null) return;
+  chromeProc.kill("SIGTERM");
+  const exited = await Promise.race([
+    new Promise((resolve) => chromeProc.once("exit", () => resolve(true))),
+    sleep(2000).then(() => false),
+  ]);
+  if (!exited && chromeProc.exitCode === null) {
+    chromeProc.kill("SIGKILL");
+    await Promise.race([
+      new Promise((resolve) => chromeProc.once("exit", () => resolve(true))),
+      sleep(1000),
+    ]);
+  }
+}
+
+async function removeTempDir(dir) {
+  for (let i = 0; i < 4; i++) {
+    try {
+      fs.rmSync(dir, { recursive: true, force: true });
+      return;
+    } catch {
+      await sleep(150);
+    }
+  }
+}
+
+async function main() {
+  if (typeof WebSocket !== "function") {
+    console.error("[FAIL] Global WebSocket is unavailable. Use Node 22+ to run smoke-cdp.mjs.");
+    process.exit(1);
+  }
+
+  if (!fs.existsSync(OUT_DIR) || !fs.existsSync(path.join(OUT_DIR, "index.html"))) {
+    console.error(`[FAIL] Static build not found at ${OUT_DIR}. Run npm run build first.`);
+    process.exit(1);
+  }
+
+  const indexPath = path.join(OUT_DIR, "data", "index.json");
+  if (!fs.existsSync(indexPath)) {
+    console.error(`[FAIL] Missing ${indexPath}. Run the pipeline and npm run build first.`);
+    process.exit(1);
+  }
+
+  const indexDoc = JSON.parse(fs.readFileSync(indexPath, "utf8"));
+  const privacy = buildPrivacyGuard(indexDoc);
+
+  const oppTeams = (indexDoc.teams ?? []).filter((t) => t.c9gcOpponent);
+  const defaultTeam =
+    [...oppTeams].sort((a, b) => sumRounds(b) - sumRounds(a))[0] ?? indexDoc.teams[0];
+  const defaultTeamId = defaultTeam?.id ?? "";
+  const defaultTeamDocPath = path.join(OUT_DIR, "data", "teams", `${defaultTeamId}.json`);
+  const defaultTeamDoc = fs.existsSync(defaultTeamDocPath)
+    ? JSON.parse(fs.readFileSync(defaultTeamDocPath, "utf8"))
+    : null;
+  const defaultMapName = defaultTeamDoc
+    ? Object.entries(defaultTeamDoc.maps ?? {}).sort(
+        (a, b) => (b[1].evidence?.all?.rounds ?? 0) - (a[1].evidence?.all?.rounds ?? 0),
+      )[0]?.[0] ?? null
+    : null;
+  const defaultMapDoc =
+    defaultTeamDoc && defaultMapName ? defaultTeamDoc.maps?.[defaultMapName] ?? null : null;
+  const hasDefKills = (defaultMapDoc?.op?.sides?.defender?.kills?.length ?? 0) > 0;
+  const hasTells = (defaultMapDoc?.tells?.tells?.length ?? 0) > 0;
+  const hasReplayCard = (defaultMapDoc?.cards ?? []).some((c) => Boolean(c.replayId));
+
+  const nonC9Others = (indexDoc.teams ?? []).filter((t) => !t.isC9 && t.id !== defaultTeamId);
+  const sharedMapCount = (t) =>
+    Object.keys(t.maps ?? {}).filter((m) => Object.prototype.hasOwnProperty.call(defaultTeam?.maps ?? {}, m))
+      .length;
+  const prepCompareTeam =
+    nonC9Others.find((t) => sharedMapCount(t) >= 7) ??
+    nonC9Others.find((t) => sharedMapCount(t) >= 3) ??
+    nonC9Others[0] ??
+    null;
+  const prepCmpId = prepCompareTeam?.id ?? "";
+
+  let chromePath;
+  try {
+    chromePath = resolveChromeBinary();
+  } catch (err) {
+    console.error(`[FAIL] ${err.message}`);
+    process.exit(1);
+  }
+
+  let server;
+  let chromeProc;
+  let cdp;
+  const userDataDir = fs.mkdtempSync(path.join(os.tmpdir(), "tells-smoke-cdp-"));
+
+  let failures = 0;
+  let totalPrivacyLeaks = 0;
+  let privacyScopesChecked = 0;
+
+  const pass = (label, detail = "") => {
+    console.log(`[PASS] ${label}${detail ? ` — ${detail}` : ""}`);
+  };
+  const fail = (label, detail = "") => {
+    failures += 1;
+    console.error(`[FAIL] ${label}${detail ? ` — ${detail}` : ""}`);
+  };
+
+  try {
+    const started = await startStaticServer(OUT_DIR);
+    server = started.server;
+    const baseUrl = started.baseUrl;
+
+    const chromeArgs = [
+      "--headless=new",
+      "--disable-gpu",
+      "--disable-dev-shm-usage",
+      "--no-first-run",
+      "--no-default-browser-check",
+      "--mute-audio",
+      "--window-size=1440,900",
+      "--remote-debugging-port=0",
+      `--user-data-dir=${userDataDir}`,
+    ];
+    if (process.env.CI === "true" || process.platform !== "darwin") {
+      chromeArgs.push("--no-sandbox");
+    }
+    chromeArgs.push("about:blank");
+
+    chromeProc = spawn(chromePath, chromeArgs, {
+      stdio: ["ignore", "ignore", "pipe"],
+    });
+    // Drain stderr so Chrome cannot block on a full pipe buffer.
+    chromeProc.stderr?.resume();
+
+    const debugPort = await waitForDevToolsPort(userDataDir, chromeProc);
+    const wsUrl = await waitForPageTargetWsUrl(debugPort);
+    cdp = new CdpClient(wsUrl);
+
+    let bucket = {
+      consoleErrors: [],
+      reactWarnings: [],
+      exceptions: [],
+      httpErrors: [],
+      networkFailures: [],
+    };
+    const resetBucket = () => {
+      bucket = {
+        consoleErrors: [],
+        reactWarnings: [],
+        exceptions: [],
+        httpErrors: [],
+        networkFailures: [],
+      };
+    };
+
+    const reactWarnRe =
+      /\b(Warning:|React|Hydration|Invalid DOM|Each child in a list|cannot appear as a descendant|unrecognized in this browser|Minified React error|Uncaught)\b/i;
+
+    cdp.on("Runtime.consoleAPICalled", (params) => {
+      const text = (params.args ?? [])
+        .map((a) => (a.value !== undefined ? String(a.value) : a.description ?? a.type ?? ""))
+        .join(" ");
+      const safe = privacy.redact(text).slice(0, 220);
+      if (params.type === "error") {
+        bucket.consoleErrors.push(safe);
+      }
+      if ((params.type === "warning" || params.type === "error") && reactWarnRe.test(text)) {
+        bucket.reactWarnings.push(safe);
+      }
+    });
+
+    cdp.on("Runtime.exceptionThrown", (params) => {
+      const d = params.exceptionDetails ?? {};
+      const text = d.exception?.description ?? d.text ?? "Uncaught exception";
+      bucket.exceptions.push(privacy.redact(text).slice(0, 220));
+    });
+
+    cdp.on("Log.entryAdded", (params) => {
+      const entry = params.entry ?? {};
+      if (entry.level === "error") {
+        const entryUrl = String(entry.url ?? "");
+        if (entryUrl.endsWith("/favicon.ico")) return;
+        const msg = privacy.redact(String(entry.text ?? "")).slice(0, 220);
+        if (/status of 404/i.test(msg) && /favicon\.ico/i.test(entryUrl)) return;
+        bucket.consoleErrors.push(`log:${msg}`);
+      }
+    });
+
+    const requestUrls = new Map();
+    cdp.on("Network.requestWillBeSent", (params) => {
+      if (params.requestId && params.request?.url) {
+        requestUrls.set(params.requestId, params.request.url);
+      }
+    });
+
+    cdp.on("Network.responseReceived", (params) => {
+      const url = String(params.response?.url ?? "");
+      const status = Number(params.response?.status ?? 0);
+      if (!url.startsWith(baseUrl) || status < 400) return;
+      const relPath = url.slice(baseUrl.length).split("?")[0];
+      if (relPath === "/favicon.ico") return;
+      bucket.httpErrors.push(`${status} ${relPath}`);
+    });
+
+    cdp.on("Network.loadingFailed", (params) => {
+      if (params.canceled) return;
+      const url = requestUrls.get(params.requestId) ?? "";
+      if (!url.startsWith(baseUrl)) return;
+      const relPath = url.slice(baseUrl.length).split("?")[0];
+      if (relPath === "/favicon.ico") return;
+      bucket.networkFailures.push(`${params.errorText || "load_failed"} ${relPath}`);
+    });
+
+    await cdp.send("Page.enable");
+    await cdp.send("Runtime.enable");
+    await cdp.send("Log.enable");
+    await cdp.send("Network.enable");
+
+    // Stub clipboard writes so headless permissions never falsely fail copy flows.
+    await cdp.send("Page.addScriptToEvaluateOnNewDocument", {
+      source: `
+        (() => {
+          window.__lastClipboardText = null;
+          Object.defineProperty(navigator, "clipboard", {
+            configurable: true,
+            value: {
+              writeText: async (text) => {
+                window.__lastClipboardText = String(text ?? "");
+              },
+            },
+          });
+        })();
+      `,
+    });
+
+    const waitFor = async (expression, timeoutMs = 12000) => {
+      const deadline = Date.now() + timeoutMs;
+      while (Date.now() < deadline) {
+        try {
+          if (await cdp.eval(expression)) return true;
+        } catch {
+          // page may still be swapping documents
+        }
+        await sleep(100);
+      }
+      return false;
+    };
+
+    const navigateAndWait = async (route, readyExpr, timeoutMs = 12000) => {
+      resetBucket();
+      await cdp.send("Page.navigate", { url: `${baseUrl}${route}` });
+      const ok = await waitFor(
+        `document.readyState === "complete" && (${readyExpr})`,
+        timeoutMs,
+      );
+      if (ok) {
+        await cdp.eval(
+          "new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r)))",
+        );
+      }
+      return ok;
+    };
+
+    const checkBucketAndPrivacy = async (label, checkPrivacy = true) => {
+      const issues = [];
+      if (bucket.consoleErrors.length) issues.push(`consoleErrors=${bucket.consoleErrors.join(" | ")}`);
+      if (bucket.reactWarnings.length) issues.push(`reactWarnings=${bucket.reactWarnings.join(" | ")}`);
+      if (bucket.exceptions.length) issues.push(`exceptions=${bucket.exceptions.join(" | ")}`);
+      if (bucket.httpErrors.length) issues.push(`httpErrors=${bucket.httpErrors.join(", ")}`);
+      if (bucket.networkFailures.length) issues.push(`netFailures=${bucket.networkFailures.join(", ")}`);
+
+      if (checkPrivacy) {
+        const innerText = await cdp.eval("document.body ? document.body.innerText : ''");
+        const leaks = privacy.findLeaks(innerText);
+        privacyScopesChecked += 1;
+        if (leaks.count > 0) {
+          totalPrivacyLeaks += leaks.count;
+          issues.push(`privacyLeak=[REDACTED_COUNT=${leaks.count}, lens=${leaks.lengths.join(",")}]`);
+        }
+      }
+      return issues;
+    };
+
+    const runViewCheck = async (label, route, readyExpr, assertFn) => {
+      const loaded = await navigateAndWait(route, readyExpr);
+      if (!loaded) {
+        fail(label, `timed out waiting for route ${route}`);
+        return;
+      }
+      const issues = await checkBucketAndPrivacy(label, true);
+      if (assertFn) {
+        const customIssue = await assertFn();
+        if (customIssue) issues.push(customIssue);
+      }
+      if (issues.length) fail(label, issues.join("; "));
+      else pass(label, route);
+    };
+
+    // --- 10 Route / View Checks ---
+    await runViewCheck(
+      "View 1/10: Utility overview",
+      "/?demo=1",
+      `Boolean(document.querySelector("#panel-utility .evidence"))`,
+      async () => {
+        const ok = await cdp.eval(`
+          (() => {
+            const txt = document.body.textContent ?? "";
+            return !/Loading TELLS/i.test(txt) && Boolean(document.querySelector("#panel-utility .panel"));
+          })()
+        `);
+        return ok ? null : "utility panel did not settle";
+      },
+    );
+
+    await runViewCheck(
+      "View 2/10: Operator profile",
+      "/?demo=1&tab=operator",
+      `Boolean(document.querySelector("#panel-operator .op-summary"))`,
+      async () => {
+        const tc = await cdp.eval(`document.querySelector("#panel-operator")?.textContent ?? ""`);
+        const missing = [];
+        if (!/opening duels/i.test(tc)) missing.push("Opening duels");
+        if (!/op presence/i.test(tc)) missing.push("Op presence");
+        if (hasDefKills && !/kill timing/i.test(tc)) missing.push("Kill timing");
+        return missing.length ? `missing expected text: ${missing.join(", ")}` : null;
+      },
+    );
+
+    await runViewCheck(
+      "View 3/10: Tells tab",
+      "/?demo=1&tab=tells",
+      `Boolean(document.querySelector("#panel-tells .panel"))`,
+      async () => {
+        const tc = await cdp.eval(`document.querySelector("#panel-tells")?.textContent ?? ""`);
+        const missing = [];
+        if (!/where they hit/i.test(tc)) missing.push("Where they hit");
+        if (hasTells && !/copy igl callouts/i.test(tc)) missing.push("Copy IGL callouts");
+        return missing.length ? `missing expected text: ${missing.join(", ")}` : null;
+      },
+    );
+
+    await runViewCheck(
+      "View 4/10: tab=antistrat resilience",
+      "/?demo=1&tab=antistrat",
+      `Boolean(document.querySelector("#main-workspace .evidence"))`,
+      async () => {
+        const ok = await cdp.eval(
+          `Boolean(document.querySelector("#main-workspace .panel") && !document.querySelector("[role='alert']"))`,
+        );
+        return ok ? null : "workspace failed to render cleanly for tab=antistrat";
+      },
+    );
+
+    await runViewCheck(
+      "View 5/10: tab=pi resilience",
+      "/?demo=1&tab=pi",
+      `Boolean(document.querySelector("#main-workspace .evidence"))`,
+      async () => {
+        const ok = await cdp.eval(
+          `Boolean(document.querySelector("#main-workspace .panel") && !document.querySelector("[role='alert']"))`,
+        );
+        return ok ? null : "workspace failed to render cleanly for tab=pi";
+      },
+    );
+
+    await runViewCheck(
+      "View 6/10: Match Prep + cmp veto board",
+      `/?demo=1&tab=prep&cmp=${encodeURIComponent(prepCmpId)}`,
+      `Boolean(document.querySelector("#panel-prep .veto-board"))`,
+      async () => {
+        const res = await cdp.eval(`
+          ({
+            slots: document.querySelectorAll("#panel-prep .veto-slot").length,
+            rows: document.querySelectorAll("#panel-prep .prep-table tbody tr").length,
+          })
+        `);
+        if (res.slots < 3 || res.rows < 1) {
+          return `unexpected prep state: vetoSlots=${res.slots}, mapRows=${res.rows}`;
+        }
+        return null;
+      },
+    );
+
+    await runViewCheck(
+      "View 7/10: Thrown utility + aim rays",
+      "/?demo=1&cat=thrown&rays=1",
+      `Boolean(document.querySelector("#panel-utility .evidence"))`,
+      async () => {
+        const res = await cdp.eval(`
+          (() => {
+            const thrownBtn = [...document.querySelectorAll("button")].find((b) => /thrown \\(7\\)/i.test(b.textContent ?? ""));
+            const raysLabel = [...document.querySelectorAll("label")].find((l) => /aim rays/i.test(l.textContent ?? ""));
+            const raysChecked = Boolean(raysLabel?.querySelector("input")?.checked);
+            return {
+              href: location.search,
+              thrownOn: thrownBtn?.getAttribute("aria-pressed") === "true",
+              raysChecked,
+            };
+          })()
+        `);
+        if (!res.thrownOn || !res.raysChecked || !res.href.includes("cat=thrown") || !res.href.includes("rays=1")) {
+          return `unexpected thrown/rays state: ${JSON.stringify(res)}`;
+        }
+        return null;
+      },
+    );
+
+    await runViewCheck(
+      "View 8/10: Match Prep veto=auto",
+      "/?demo=1&tab=prep&veto=auto",
+      `Boolean(document.querySelector("#panel-prep .veto-board .veto-map-btn"))`,
+      async () => {
+        const res = await cdp.eval(`
+          ({
+            search: location.search,
+            totalSlots: document.querySelectorAll("#panel-prep .veto-slot").length,
+            filledSlots: document.querySelectorAll("#panel-prep .veto-slot .veto-map-btn").length,
+          })
+        `);
+        if (!res.search.includes("veto=auto") || res.totalSlots < 3 || res.filledSlots !== res.totalSlots) {
+          return `unexpected veto=auto state: ${JSON.stringify(res)}`;
+        }
+        return null;
+      },
+    );
+
+    await runViewCheck(
+      "View 9/10: Method page",
+      "/method?demo=1",
+      `Boolean(document.querySelector("h1") && /geometric plausibility summary/i.test(document.body.textContent ?? ""))`,
+      async () => {
+        const ok = await cdp.eval(
+          `/geometric plausibility summary/i.test(document.body.textContent ?? "") && Boolean(document.querySelector("a[href='/?demo=1']"))`,
+        );
+        return ok ? null : "missing Geometric Plausibility Summary or ?demo=1 back link";
+      },
+    );
+
+    await runViewCheck(
+      "View 10/10: Label page",
+      "/label?demo=1",
+      `Boolean(document.querySelector("canvas") && document.querySelector("canvas").width > 0)`,
+      async () => {
+        const ok = await cdp.eval(`
+          (() => {
+            const h1 = document.querySelector("h1")?.textContent ?? "";
+            const cv = document.querySelector("canvas");
+            return /callout labeller/i.test(h1) && Boolean(cv && cv.width > 0 && cv.height > 0);
+          })()
+        `);
+        return ok ? null : "missing Callout Labeller heading or rendered canvas";
+      },
+    );
+
+    // --- 6 Interactive / Resilience Flows ---
+
+    // Flow 1: 2D demo replay modal open + canvas/controls + Escape close
+    {
+      const label = "Flow 1/6: 2D demo replay modal & Escape close";
+      const loaded = await navigateAndWait(
+        "/?demo=1&tab=tells",
+        `Boolean(document.querySelector("#panel-tells .panel"))`,
+      );
+      if (!loaded) {
+        fail(label, "could not load /?demo=1&tab=tells");
+      } else if (!hasReplayCard) {
+        pass(label, "skipped click (no replay card in default fixture)");
+      } else {
+        const opened = await cdp.eval(`
+          (() => {
+            const cardBtn = [...document.querySelectorAll(".cards button")].find((b) =>
+              /watch 2d demo replay/i.test(b.textContent ?? ""),
+            );
+            const fallbackBtn = [...document.querySelectorAll("button")].find((b) =>
+              /watch 2d demo replay/i.test(b.textContent ?? ""),
+            );
+            const btn = cardBtn ?? fallbackBtn;
+            if (!btn) return false;
+            btn.click();
+            return true;
+          })()
+        `);
+        if (!opened) {
+          fail(label, "Watch 2D demo replay button not found");
+        } else {
+          const dialogReady = await waitFor(
+            `(() => {
+              const dlg = document.querySelector("[role='dialog']");
+              const cv = dlg?.querySelector("canvas");
+              const ctrl = dlg && [...dlg.querySelectorAll("button")].some((b) => /^(Play|Pause)$/i.test((b.textContent ?? "").trim()));
+              return Boolean(dlg && cv && cv.width > 0 && cv.height > 0 && ctrl);
+            })()`,
+            6000,
+          );
+          if (!dialogReady) {
+            fail(label, "replay dialog/canvas/controls did not render");
+          } else {
+            await cdp.send("Input.dispatchKeyEvent", {
+              type: "rawKeyDown",
+              key: "Escape",
+              code: "Escape",
+              windowsVirtualKeyCode: 27,
+              nativeVirtualKeyCode: 27,
+            });
+            await cdp.send("Input.dispatchKeyEvent", {
+              type: "keyUp",
+              key: "Escape",
+              code: "Escape",
+              windowsVirtualKeyCode: 27,
+              nativeVirtualKeyCode: 27,
+            });
+            const closed = await waitFor(`!document.querySelector("[role='dialog']")`, 4000);
+            const issues = await checkBucketAndPrivacy(label, true);
+            if (!closed) issues.push("Escape did not close replay dialog");
+            if (issues.length) fail(label, issues.join("; "));
+            else pass(label, "opened, rendered canvas/controls, closed via Escape");
+          }
+        }
+      }
+    }
+
+    // Flow 2: Operator view summary + Kill timing + shift button toggle
+    {
+      const label = "Flow 2/6: Operator summary, Kill timing & shift toggle";
+      const loaded = await navigateAndWait(
+        "/?demo=1&tab=operator",
+        `Boolean(document.querySelector("#panel-operator .op-summary"))`,
+      );
+      if (!loaded) {
+        fail(label, "could not load Operator view");
+      } else {
+        const res = await cdp.eval(`
+          (() => {
+            const panel = document.querySelector("#panel-operator");
+            const tc = panel?.textContent ?? "";
+            const shiftBtn = panel?.querySelector(".op-summary button.op-stat");
+            const before = shiftBtn ? shiftBtn.getAttribute("aria-pressed") : null;
+            if (shiftBtn) shiftBtn.click();
+            return {
+              hasPresence: /op presence/i.test(tc),
+              hasOpeningDuels: /opening duels/i.test(tc),
+              hasKillTiming: /kill timing/i.test(tc),
+              hasShiftBtn: Boolean(shiftBtn),
+              before,
+            };
+          })()
+        `);
+        let toggledOk = true;
+        let toggleDetail = "";
+        if (res.hasShiftBtn) {
+          const expectedAfter = res.before === "true" ? "false" : "true";
+          const changed = await waitFor(
+            `document.querySelector("#panel-operator .op-summary button.op-stat")?.getAttribute("aria-pressed") === ${JSON.stringify(expectedAfter)}`,
+            3000,
+          );
+          if (!changed) {
+            toggledOk = false;
+            const actual = await cdp.eval(
+              `document.querySelector("#panel-operator .op-summary button.op-stat")?.getAttribute("aria-pressed")`,
+            );
+            toggleDetail = `shift button aria-pressed did not toggle (${res.before} -> ${actual})`;
+          } else {
+            await cdp.eval(`document.querySelector("#panel-operator .op-summary button.op-stat")?.click()`);
+            const restored = await waitFor(
+              `document.querySelector("#panel-operator .op-summary button.op-stat")?.getAttribute("aria-pressed") === ${JSON.stringify(res.before)}`,
+              3000,
+            );
+            if (!restored) {
+              toggledOk = false;
+              toggleDetail = `shift button aria-pressed did not restore to ${res.before}`;
+            }
+          }
+        }
+        const issues = await checkBucketAndPrivacy(label, true);
+        if (!res.hasPresence) issues.push("missing Op presence");
+        if (!res.hasOpeningDuels) issues.push("missing Opening duels");
+        if (hasDefKills && !res.hasKillTiming) issues.push("missing Kill timing");
+        if (!toggledOk) issues.push(toggleDetail);
+        if (issues.length) fail(label, issues.join("; "));
+        else pass(label, res.hasShiftBtn ? "tiles verified + shift toggled" : "tiles verified (no shift button)");
+      }
+    }
+
+    // Flow 3: Tells Copy IGL callouts button + clipboard privacy
+    {
+      const label = "Flow 3/6: Tells Copy IGL callouts button";
+      const loaded = await navigateAndWait(
+        "/?demo=1&tab=tells",
+        `Boolean(document.querySelector("#panel-tells .panel"))`,
+      );
+      if (!loaded) {
+        fail(label, "could not load Tells view");
+      } else if (!hasTells) {
+        pass(label, "skipped click (no visible tells in default fixture)");
+      } else {
+        const clicked = await cdp.eval(`
+          (() => {
+            window.__lastClipboardText = null;
+            const btn = [...document.querySelectorAll("#panel-tells button")].find((b) =>
+              /copy igl callouts/i.test(b.textContent ?? ""),
+            );
+            if (!btn) return false;
+            btn.click();
+            return true;
+          })()
+        `);
+        if (!clicked) {
+          fail(label, "Copy IGL callouts button not found");
+        } else {
+          const copiedOk = await waitFor(
+            `typeof window.__lastClipboardText === "string" && window.__lastClipboardText.trim().length > 0`,
+            4000,
+          );
+          const clipText = await cdp.eval(`window.__lastClipboardText ?? ""`);
+          const issues = await checkBucketAndPrivacy(label, true);
+          if (!copiedOk) {
+            issues.push("clipboard stub did not receive non-empty callout text");
+          } else {
+            const clipLeaks = privacy.findLeaks(clipText);
+            privacyScopesChecked += 1;
+            if (clipLeaks.count > 0) {
+              totalPrivacyLeaks += clipLeaks.count;
+              issues.push(`clipboardLeak=[REDACTED_COUNT=${clipLeaks.count}, lens=${clipLeaks.lengths.join(",")}]`);
+            }
+          }
+          if (issues.length) fail(label, issues.join("; "));
+          else pass(label, `copied ${clipText.trim().split("\n").length} lines with 0 leaks`);
+        }
+      }
+    }
+
+    // Flow 4: Veto Simulator Auto-suggest BO3 -> single-click Undo -> Reset
+    {
+      const label = "Flow 4/6: Veto Simulator Auto / Undo / Reset";
+      const loaded = await navigateAndWait(
+        `/?demo=1&tab=prep&cmp=${encodeURIComponent(prepCmpId)}`,
+        `Boolean(document.querySelector("#panel-prep .veto-board"))`,
+      );
+      if (!loaded) {
+        fail(label, "could not load Prep Veto Simulator");
+      } else {
+        const totalSlots = await cdp.eval(
+          `document.querySelectorAll("#panel-prep .veto-slot").length`,
+        );
+        const clickBtn = async (reSource) =>
+          cdp.eval(`
+            (() => {
+              const btn = [...document.querySelectorAll("#panel-prep .veto-actions button")].find((b) =>
+                new RegExp(${JSON.stringify(reSource)}, "i").test((b.textContent ?? "").trim()),
+              );
+              if (!btn || btn.disabled) return false;
+              btn.click();
+              return true;
+            })()
+          `);
+
+        const autoClicked = await clickBtn("^Auto-suggest BO3$");
+        const autoFilledOk =
+          autoClicked &&
+          (await waitFor(
+            `document.querySelectorAll("#panel-prep .veto-slot .veto-map-btn").length === ${totalSlots}`,
+            4000,
+          ));
+        const expectedAfterUndo = Math.max(0, totalSlots - 2);
+        const undoClicked = autoFilledOk && (await clickBtn("^Undo$"));
+        const undoOk =
+          undoClicked &&
+          (await waitFor(
+            `(() => {
+              const filled = document.querySelectorAll("#panel-prep .veto-slot .veto-map-btn").length;
+              const v = new URLSearchParams(location.search).get("veto") ?? "";
+              const parts = v && v !== "auto" ? v.split(",").filter(Boolean) : [];
+              return filled === ${expectedAfterUndo} && parts.length === ${expectedAfterUndo};
+            })()`,
+            4000,
+          ));
+        const resetClicked = undoOk && (await clickBtn("^Reset$"));
+        const resetOk =
+          resetClicked &&
+          (await waitFor(
+            `document.querySelectorAll("#panel-prep .veto-slot .veto-map-btn").length === 0 && !new URLSearchParams(location.search).has("veto")`,
+            4000,
+          ));
+
+        const issues = await checkBucketAndPrivacy(label, true);
+        if (!autoFilledOk) issues.push(`Auto-suggest BO3 did not fill all ${totalSlots} slots`);
+        else if (!undoOk) issues.push(`Single-click Undo did not step back to ${expectedAfterUndo} picks`);
+        else if (!resetOk) issues.push("Reset did not clear veto slots and ?veto param");
+        if (issues.length) fail(label, issues.join("; "));
+        else pass(label, `${totalSlots} slots filled → undo stepped back 1 (${expectedAfterUndo} picks) → reset cleared`);
+      }
+    }
+
+    // Flow 5: Invalid URL resilience
+    {
+      const label = "Flow 5/6: Invalid URL resilience";
+      const badRoute = "/?demo=1&team=does-not-exist&map=no-such-map&zone=999";
+      const loaded = await navigateAndWait(
+        badRoute,
+        `Boolean(document.querySelector("[role='alert']") || document.querySelector("#panel-utility .evidence"))`,
+      );
+      if (!loaded) {
+        fail(label, "stuck loading or crashed on invalid URL");
+      } else {
+        const stuckLoading = await cdp.eval(`/Loading TELLS/i.test(document.body.textContent ?? "")`);
+        const issues = await checkBucketAndPrivacy(label, true);
+        if (stuckLoading) issues.push("stuck on Loading TELLS…");
+        if (issues.length) fail(label, issues.join("; "));
+        else pass(label, "rendered graceful fallback/alert with zero crashes");
+      }
+    }
+
+    // Flow 6: Aggregate privacy verification across all ?demo=1 views + clipboard
+    {
+      const label = "Flow 6/6: ?demo=1 privacy guard";
+      if (totalPrivacyLeaks > 0) {
+        fail(label, `[REDACTED_COUNT=${totalPrivacyLeaks}] across ${privacyScopesChecked} checks (${privacy.checkedCount} names checked)`);
+      } else {
+        pass(label, `0 leaks across ${privacyScopesChecked} ?demo=1 views/flows (${privacy.checkedCount} non-C9 names checked)`);
+      }
+    }
+  } finally {
+    if (cdp) {
+      try {
+        await Promise.race([cdp.send("Browser.close"), sleep(800)]);
+      } catch {
+        // ignore close races
+      }
+      cdp.close();
+    }
+    await stopChrome(chromeProc);
+    if (server) {
+      await new Promise((resolve) => server.close(() => resolve()));
+    }
+    await removeTempDir(userDataDir);
+  }
+
+  console.log(`TOTAL_FAILURES=${failures}`);
+  process.exit(failures === 0 ? 0 : 1);
+}
+
+main().catch((err) => {
+  console.error(`[FAIL] Fatal error: ${err?.message ?? err}`);
+  console.log("TOTAL_FAILURES=1");
+  process.exit(1);
+});

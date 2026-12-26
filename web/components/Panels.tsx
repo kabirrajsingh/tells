@@ -1,10 +1,12 @@
 "use client";
 
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import Link from "next/link";
-import { agentTitle, fillText, mapTitle, type NameCtx, pct, playerName, sideWord } from "@/lib/format";
+import { agentTitle, fillText, mapTitle, type NameCtx, pct, playerName, sideWord, teamName } from "@/lib/format";
 import {
+  buildTellCallouts,
   filterTellsBySite,
+  summarizeOperatorKills,
   summarizeOperatorSide,
   summarizeUtilityByAbility,
   summarizeUtilityTiming,
@@ -362,6 +364,15 @@ export function OperatorPanel({
   const op = tm.op.sides[side];
   if (!op) return <p className="muted">No {sideWord(side).toLowerCase()} rounds on this map.</p>;
   const opSum = summarizeOperatorSide(op);
+  const killTiming = summarizeOperatorKills(op.kills ?? []);
+  const duelCls =
+    op.firstDuels.n >= 5 && opSum.duelWinRate != null
+      ? opSum.duelWinRate >= 0.6
+        ? " wr-good"
+        : opSum.duelWinRate <= 0.4
+          ? " wr-bad"
+          : ""
+      : "";
   const shift = opSum.shift;
   const fromName = shift ? (map.zones[shift.fromZone]?.name ?? `Zone ${shift.fromZone}`) : "";
   const toName = shift ? (map.zones[shift.toZone]?.name ?? `Zone ${shift.toZone}`) : "";
@@ -379,10 +390,19 @@ export function OperatorPanel({
           <div className="op-stat-v">{opSum.totalRounds > 0 ? pct(opSum.opRounds, opSum.totalRounds) : "–"}</div>
           <div className="op-stat-sub">{opSum.opRounds}/{opSum.totalRounds} rds</div>
         </div>
+        <div className="op-stat">
+          <div className="op-stat-k">Opening duels</div>
+          <div className={`op-stat-v${duelCls}`}>
+            {op.firstDuels.n > 0 ? pct(op.firstDuels.won, op.firstDuels.n) : "–"}
+          </div>
+          <div className="op-stat-sub">
+            {op.firstDuels.n > 0 ? `${op.firstDuels.won}/${op.firstDuels.n} won` : "No Op duels"}
+          </div>
+        </div>
         {shift ? (
           <button
             type="button"
-            className={`op-stat${shiftActive ? " active" : ""}`}
+            className={`op-stat op-stat-wide${shiftActive ? " active" : ""}`}
             aria-pressed={shiftActive}
             onClick={() => onFocusZones?.(shiftZones)}
           >
@@ -392,7 +412,7 @@ export function OperatorPanel({
             <div className="op-stat-hint">{shiftActive ? "Click to clear highlight" : "Click to highlight zones"}</div>
           </button>
         ) : (
-          <div className="op-stat">
+          <div className="op-stat op-stat-wide">
             <div className="op-stat-k">0–20 → 20–40 s</div>
             <div className="op-stat-v">–</div>
             <div className="op-stat-sub">Need ≥3 rds/window</div>
@@ -449,6 +469,33 @@ export function OperatorPanel({
           ))}
         </div>
       ))}
+      {killTiming.total > 0 && (
+        <>
+          <h4>
+            Kill timing{" "}
+            <small>
+              {killTiming.total} {killTiming.total === 1 ? "kill" : "kills"}
+              {killTiming.medianSec != null ? ` · median ${killTiming.medianSec} s` : ""}
+            </small>
+          </h4>
+          <div className="timing-bars" aria-label="Operator kill timing across round phases">
+            {killTiming.buckets.map((b) => (
+              <div key={b.id} className="timing-row">
+                <span className="timing-label">{b.label}</span>
+                <div className="timing-track" aria-hidden="true">
+                  <div
+                    className="timing-fill"
+                    style={{ width: `${b.count > 0 ? Math.max(b.share * 100, 2) : 0}%` }}
+                  />
+                </div>
+                <span className="timing-num">
+                  {b.count}/{killTiming.total} <span>{pct(b.count, killTiming.total)}</span>
+                </span>
+              </div>
+            ))}
+          </div>
+        </>
+      )}
       <h4>Opening duels</h4>
       {op.firstDuels.n ? (
         <KBar k={op.firstDuels.won} n={op.firstDuels.n} label="Operator holder in first duel: won" />
@@ -480,6 +527,41 @@ export function TellsPanel({
   const allTells = t.tells ?? [];
   const activeSite = siteFilter ?? null;
   const visibleTells = filterTellsBySite(t.tells, activeSite);
+  const [copyState, setCopyState] = useState<"idle" | "copied" | "failed">("idle");
+  const copyTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+
+  useEffect(() => {
+    if (copyTimerRef.current != null) {
+      clearTimeout(copyTimerRef.current);
+      copyTimerRef.current = null;
+    }
+    setCopyState("idle");
+  }, [team.id, mapName, activeSite]);
+
+  useEffect(() => () => {
+    if (copyTimerRef.current != null) clearTimeout(copyTimerRef.current);
+  }, []);
+
+  async function handleCopyTells() {
+    if (copyTimerRef.current != null) clearTimeout(copyTimerRef.current);
+    const text = buildTellCallouts(
+      visibleTells,
+      `${teamName(team, ctx)} · ${mapTitle(mapName)} Attack`,
+      (tl) => `${fillText(tl.text, team, mapName, ctx)} (${tl.k}/${tl.n}, ${pct(tl.k, tl.n)})`,
+    );
+    try {
+      if (!navigator.clipboard?.writeText) throw new Error("Clipboard API unavailable");
+      await navigator.clipboard.writeText(text);
+      setCopyState("copied");
+    } catch {
+      setCopyState("failed");
+    }
+    copyTimerRef.current = setTimeout(() => {
+      copyTimerRef.current = null;
+      setCopyState("idle");
+    }, 2000);
+  }
+
   return (
     <div>
       <h4>Where they hit <small>{t.rounds ?? 0} attack rounds</small></h4>
@@ -497,7 +579,21 @@ export function TellsPanel({
           />
         );
       })}
-      <h4>Tells <small>early cue (first 15 s) → plant site</small></h4>
+      <div className="panel-head-row">
+        <h4>Tells <small>early cue (first 15 s) → plant site</small></h4>
+        {visibleTells.length > 0 && (
+          <button type="button" className="chip copy-tells-btn" onClick={handleCopyTells}>
+            {copyState === "copied" ? "Copied!" : copyState === "failed" ? "Copy failed" : "Copy IGL callouts"}
+          </button>
+        )}
+      </div>
+      <span className="sr-only" role="status" aria-live="polite">
+        {copyState === "copied"
+          ? `Copied ${visibleTells.length} IGL callouts to clipboard.`
+          : copyState === "failed"
+            ? "Failed to copy IGL callouts."
+            : ""}
+      </span>
       {map.sites.length > 0 && allTells.length > 0 && (
         <div className="tell-site-filter" role="group" aria-label="Filter tells by target site">
           <button
